@@ -54,7 +54,7 @@ export function buildInlinePatch(options: {
     range,
   ]).split("\0");
   const modified: string[] = [];
-  for (let i = 0; i < fields.length; ) {
+  for (let i = 0; i < fields.length;) {
     const status = fields[i] ?? "";
     if (!status) break;
     if (status.startsWith("R")) {
