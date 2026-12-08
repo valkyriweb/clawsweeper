@@ -6,6 +6,7 @@ import {
   REPOSITORY_PROFILES,
   automationPolicyBlockReason,
   issueTriageIntakeBlockReason,
+  prReviewCheckBlockReason,
   repositoryProfileFor,
   resolveAutomationCapabilities,
   validateTargetRepositoryConfig,
@@ -53,6 +54,36 @@ test("automation policies are explicit and fail closed for protected targets", (
     /unsupported/,
   );
   assert.equal(automationPolicyBlockReason("valkyriweb/clawsweeper", "merge"), null);
+});
+
+test("Bermont Kube permits review but blocks every mutation capability", () => {
+  const profile = repositoryProfileFor("bermont-digital/bermont-kube");
+  assert.equal(profile.automationPolicy, "review_only");
+  assert.equal(profile.githubAppCredentialRoute, "bermont-digital");
+  assert.equal(profile.checkoutDir, "bermont-kube");
+  assert.equal(profile.issueCloseDryRun, true);
+  assert.deepEqual(profile.applyCloseRules, { issue: [], pull_request: [] });
+  assert.equal(profile.docsMaintainer.enabled, false);
+  assert.deepEqual(resolveAutomationCapabilities(profile.automationPolicy), {
+    review: true,
+    proposals: true,
+    repair: false,
+    branchPush: false,
+    pullRequest: false,
+    merge: false,
+    close: false,
+    labels: false,
+  });
+  for (const capability of [
+    "repair",
+    "branch_push",
+    "pull_request",
+    "merge",
+    "close",
+    "label",
+  ] as const) {
+    assert.match(automationPolicyBlockReason(profile.targetRepo, capability) ?? "", /review_only/);
+  }
 });
 
 test("only the client repositories are held from low-risk auto-pass", () => {
@@ -165,6 +196,43 @@ test("issue triage intake is an explicit boolean opt-in enabled only for leo-lab
   assert.match(issueTriageIntakeBlockReason("") ?? "", /missing or invalid/);
 });
 
+test("pr review check is an explicit boolean opt-in enabled only for OISA d90-hive", () => {
+  const config = JSON.parse(readFileSync("config/target-repositories.json", "utf8"));
+  const enabledRepos = config.repositories
+    .filter((entry: { pr_review_check?: unknown }) => entry.pr_review_check === true)
+    .map((entry: { target_repo: string }) => entry.target_repo);
+  assert.deepEqual(enabledRepos, ["open-intelligence-south-africa/d90-hive"]);
+  for (const invalid of ["true", 1, null]) {
+    const candidate = structuredClone(config);
+    candidate.repositories[0].pr_review_check = invalid;
+    assert.throws(
+      () => validateTargetRepositoryConfig(candidate),
+      /pr_review_check must be a boolean/,
+    );
+  }
+  assert.equal(prReviewCheckBlockReason("open-intelligence-south-africa/d90-hive"), null);
+  assert.equal(prReviewCheckBlockReason("Open-Intelligence-South-Africa/D90-Hive"), null);
+  assert.match(prReviewCheckBlockReason("Detoil/centaur") ?? "", /not enabled/);
+  assert.match(prReviewCheckBlockReason("unknown/repo") ?? "", /no configured profile/);
+  assert.match(prReviewCheckBlockReason("") ?? "", /missing or invalid/);
+});
+
+test("webhook dispatch is an explicit boolean opt-in enabled only for Detoil/centaur", () => {
+  const config = JSON.parse(readFileSync("config/target-repositories.json", "utf8"));
+  const enabledRepos = config.repositories
+    .filter((entry: { webhook_dispatch?: unknown }) => entry.webhook_dispatch === true)
+    .map((entry: { target_repo: string }) => entry.target_repo);
+  assert.deepEqual(enabledRepos, ["Detoil/centaur"]);
+  for (const invalid of ["true", 1, null]) {
+    const candidate = structuredClone(config);
+    candidate.repositories[0].webhook_dispatch = invalid;
+    assert.throws(
+      () => validateTargetRepositoryConfig(candidate),
+      /webhook_dispatch must be a boolean/,
+    );
+  }
+});
+
 test("repositoryProfileFor matches mixed-case input against private target profiles", () => {
   const profile = repositoryProfileFor("CLIP-SA/Core-Wholesale");
 
@@ -191,9 +259,9 @@ test("repositoryProfileFor carries sale-sight-plugin routing notes", () => {
   assert.deepEqual(profile.applyCloseRules.pull_request, []);
 });
 
-test("leo-labs-ai/paperclip scopes commit-review to its bermont production branch", () => {
+test("leo-labs-ai/paperclip scopes commit-review to its master deploy branch", () => {
   const paperclip = repositoryProfileFor("leo-labs-ai/paperclip");
-  assert.equal(paperclip.commitReviewRef, "refs/heads/bermont");
+  assert.equal(paperclip.commitReviewRef, "refs/heads/master");
 
   // Targets that ship from main leave the field unset; the default applies downstream.
   const piMono = repositoryProfileFor("leo-labs-ai/pi-mono");

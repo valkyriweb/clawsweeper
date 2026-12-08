@@ -106,6 +106,12 @@ export interface RepositoryProfile {
   // set this so commit-review runs on the branch that actually ships instead of
   // being rejected at the branch gate. Full ref form: `refs/heads/<branch>`.
   commitReviewRef?: string;
+  // Optional regex (JavaScript source) matched against merge-commit subjects.
+  // When set, commit-review drops any merge on the review ref whose subject
+  // matches, plus the commits that merge brought in from its non-first parents
+  // (e.g. a fork's upstream-sync merge pulling in hundreds of upstream commits).
+  // Fork commits and ordinary PR merges are still reviewed. Absent = off.
+  commitReviewSkipMergeSubjectPattern?: string;
   // Optional label applied after a successful contributor-branch repair push.
   // Targets use this to hand the new head back to their native review lane.
   postRepairReviewLabel?: string;
@@ -117,6 +123,20 @@ export interface RepositoryProfile {
    * deliberately separate from `automationPolicy`, which gates mutations.
    */
   issueTriageIntake?: boolean;
+  /**
+   * Stage-specific opt-in: PR opened/synchronize/reopened/ready_for_review events
+   * may start a diff-only review that publishes the `agent-review` check run on
+   * the PR head. Off unless the configured profile sets it, so the 2026-05-18
+   * per-item cost cutback stays in force for every other target.
+   */
+  prReviewCheck?: boolean;
+  /**
+   * The App webhook Worker (dashboard/pr-webhook) forwards this target's
+   * issue, comment, PR, review and main-push events as the same
+   * repository_dispatch events its clawsweeper-dispatch.yml sends, so the
+   * target needs no workflow and no App key. Off unless set.
+   */
+  webhookDispatch?: boolean;
 }
 
 interface TargetRepositoryConfig {
@@ -146,10 +166,13 @@ interface ConfiguredRepositoryProfile {
   includeMaintainerAuthored?: boolean;
   issueCloseDryRun?: boolean;
   commitReviewRef?: string;
+  commitReviewSkipMergeSubjectPattern?: string;
   postRepairReviewLabel?: string;
   repairAllowedPaths?: readonly string[];
   piReviewLifecycle?: boolean;
   issueTriageIntake?: boolean;
+  prReviewCheck?: boolean;
+  webhookDispatch?: boolean;
 }
 
 // Branch whose pushes commit-review accepts when a target sets no explicit
@@ -377,6 +400,30 @@ export function issueTriageIntakeBlockReason(targetRepo: string): string | null 
   return null;
 }
 
+/**
+ * Return a denial unless the explicitly configured profile opted in to the
+ * per-PR `agent-review` check. Unknown repositories never qualify, and a
+ * dispatch payload can never grant this capability.
+ */
+export function prReviewCheckBlockReason(targetRepo: string): string | null {
+  const requested = targetRepo.trim();
+  if (!TARGET_REPO_PATTERN.test(requested)) {
+    return "pr review check denied: target repository is missing or invalid";
+  }
+  const normalized = normalizeRepo(requested);
+  const profile = REPOSITORY_PROFILES.find(
+    (candidate) => normalizeRepo(candidate.targetRepo) === normalized,
+  );
+  if (!profile) return `pr review check denied: no configured profile for ${requested}`;
+  if (profile.prReviewCheck !== true) {
+    return `${profile.targetRepo} pr_review_check is not enabled`;
+  }
+  if (profile.githubAppCredentialRoute !== "valkyriweb") {
+    return `${profile.targetRepo} pr_review_check requires github_app_credential_route=valkyriweb`;
+  }
+  return null;
+}
+
 export const ISSUE_CLOSE_DRY_RUN_REASONS: ReadonlySet<RepositoryCloseReason> = new Set([
   "stale_insufficient_info",
   "cannot_reproduce",
@@ -431,10 +478,15 @@ function configuredRepositoryProfile(profile: ConfiguredRepositoryProfile): Repo
     result.issueCloseDryRun = profile.issueCloseDryRun;
   }
   if (profile.commitReviewRef) result.commitReviewRef = profile.commitReviewRef;
+  if (profile.commitReviewSkipMergeSubjectPattern) {
+    result.commitReviewSkipMergeSubjectPattern = profile.commitReviewSkipMergeSubjectPattern;
+  }
   if (profile.postRepairReviewLabel) result.postRepairReviewLabel = profile.postRepairReviewLabel;
   if (profile.repairAllowedPaths) result.repairAllowedPaths = profile.repairAllowedPaths;
   if (profile.piReviewLifecycle !== undefined) result.piReviewLifecycle = profile.piReviewLifecycle;
   if (profile.issueTriageIntake !== undefined) result.issueTriageIntake = profile.issueTriageIntake;
+  if (profile.prReviewCheck !== undefined) result.prReviewCheck = profile.prReviewCheck;
+  if (profile.webhookDispatch !== undefined) result.webhookDispatch = profile.webhookDispatch;
   return result;
 }
 
@@ -611,6 +663,13 @@ function validateConfiguredRepositoryProfile(
       `${label}.commit_review_ref`,
     );
   }
+  if (profile.commit_review_skip_merge_subject_pattern !== undefined) {
+    const patternLabel = `${label}.commit_review_skip_merge_subject_pattern`;
+    result.commitReviewSkipMergeSubjectPattern = regexSourceValue(
+      stringValue(profile.commit_review_skip_merge_subject_pattern, patternLabel),
+      patternLabel,
+    );
+  }
   if (profile.pi_review_lifecycle !== undefined) {
     try {
       result.piReviewLifecycle = Schema.decodeUnknownSync(Schema.Boolean)(
@@ -627,6 +686,20 @@ function validateConfiguredRepositoryProfile(
       );
     } catch (cause) {
       throw new Error(`${label}.issue_triage_intake must be a boolean`, { cause });
+    }
+  }
+  if (profile.pr_review_check !== undefined) {
+    try {
+      result.prReviewCheck = Schema.decodeUnknownSync(Schema.Boolean)(profile.pr_review_check);
+    } catch (cause) {
+      throw new Error(`${label}.pr_review_check must be a boolean`, { cause });
+    }
+  }
+  if (profile.webhook_dispatch !== undefined) {
+    try {
+      result.webhookDispatch = Schema.decodeUnknownSync(Schema.Boolean)(profile.webhook_dispatch);
+    } catch (cause) {
+      throw new Error(`${label}.webhook_dispatch must be a boolean`, { cause });
     }
   }
   if (profile.repair_allowed_paths !== undefined) {
@@ -832,6 +905,15 @@ function pathSegmentValue(value: unknown, label: string): string {
   const segment = stringValue(value, label);
   if (!/^[A-Za-z0-9_.-]+$/.test(segment)) throw new Error(`${label} must be a safe path segment`);
   return segment;
+}
+
+function regexSourceValue(source: string, label: string): string {
+  try {
+    new RegExp(source);
+  } catch (cause) {
+    throw new Error(`${label} must be a valid regular expression`, { cause });
+  }
+  return source;
 }
 
 function stringValue(value: unknown, label: string): string {
