@@ -39,6 +39,7 @@ import {
   commandHasAction,
   commentRouterAutomationBlockReason,
   createCachedIssueCommentsLookup,
+  currentVerdictMergeBlockReason,
   createCachedIssueCommentsLookupAsync,
   createCachedLabelNumberLookup,
   hasCommandResponseMarker,
@@ -819,6 +820,7 @@ async function classifyCommand(command: LooseRecord): Promise<JsonValue> {
       ...(approvedProofOverride
         ? {
             intent: "clawsweeper_auto_merge",
+            verdict_override: true,
             expected_head_sha: approvedProofOverride.expected_head_sha,
             repair_reason: approvedProofOverride.reason,
           }
@@ -1257,6 +1259,7 @@ function classifyNeedsHuman(
     return {
       ...command,
       intent: "clawsweeper_auto_merge",
+      verdict_override: true,
       repair_reason: `${command.repair_reason ?? "structured ClawSweeper verdict: needs-human"}; later maintainer automerge opt-in approves landing the canonical PR`,
       status: "ready",
       actions: [
@@ -2718,6 +2721,12 @@ function executeAutomerge(command: LooseRecord) {
     comments: issueCommentsFor(command.issue_number),
   });
   const bodyFile = writeAutomergeMergeBody(command, latestTarget, mergeMessage.body);
+  // Last step before the merge call: the verdict may have flipped since the pass was taken
+  // (the review lane and this router do not share a concurrency group).
+  const verdictBlock = automergeCurrentVerdictBlockReason(command);
+  if (verdictBlock) {
+    return { action: "merge", status: "blocked", reason: verdictBlock, merge_method: "squash" };
+  }
   const result = ghSpawn(
     buildAutomergeMergeArgs({
       issueNumber: command.issue_number,
@@ -2757,9 +2766,16 @@ function executeAutomerge(command: LooseRecord) {
     };
   }
   const merged = fetchPullRequestView(command.issue_number);
+  const lateVerdictFlip = automergeCurrentVerdictBlockReason(command, { afterMerge: true });
+  if (lateVerdictFlip) {
+    console.warn(
+      `[comment-router] verdict changed during merge of #${command.issue_number}: ${lateVerdictFlip}`,
+    );
+  }
   return {
     action: "merge",
     status: "executed",
+    late_verdict_flip: lateVerdictFlip,
     reason: "merged by ClawSweeper automerge",
     merged_at: merged.mergedAt ?? new Date().toISOString(),
     merge_commit_sha: merged.mergeCommit?.oid ?? null,
@@ -2771,6 +2787,29 @@ function executeAutomerge(command: LooseRecord) {
     transient_wait_ms: waitedMs,
     transient_observations: transientObservations,
   };
+}
+
+// Re-reads the review verdict from GitHub (never the per-run comment cache). Applies to commands
+// that came from a ClawSweeper pass marker; maintainer overrides and approvals carry their own
+// authorization and are not bound to the verdict comment.
+function automergeCurrentVerdictBlockReason(
+  command: LooseRecord,
+  { afterMerge = false }: { afterMerge?: boolean } = {},
+) {
+  if (command.intent !== "clawsweeper_auto_merge" || command.verdict_override) return null;
+  try {
+    const comments = ghPaged<JsonValue>(
+      `repos/${command.repo}/issues/${command.issue_number}/comments?per_page=100`,
+    );
+    return currentVerdictMergeBlockReason({
+      comments,
+      trustedAuthors: trustedBots,
+      expectedHeadSha: command.expected_head_sha,
+    });
+  } catch (error) {
+    if (afterMerge) return null;
+    return `could not re-read the ClawSweeper verdict before merge: ${compactText(ghErrorText(error), 160)}`;
+  }
 }
 
 function latestAutomergeTarget(command: LooseRecord, view: LooseRecord) {

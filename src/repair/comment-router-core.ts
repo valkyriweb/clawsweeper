@@ -949,6 +949,39 @@ export function reviewedHeadShaBlockReason({
   return null;
 }
 
+/**
+ * Merge-time verdict gate (finding F1). The router takes a pass marker, then
+ * validates the PR view, then merges; a re-review can rewrite the durable
+ * review comment to needs-changes for the same head in between. Given the
+ * freshly listed comments, the current ClawSweeper verdict for the head being
+ * merged is the most recently edited trusted verdict comment bound to that SHA.
+ * Returns null only when that verdict is a pass.
+ */
+export function currentVerdictMergeBlockReason({
+  comments,
+  trustedAuthors,
+  expectedHeadSha,
+}: LooseRecord): string | null {
+  const expected = String(expectedHeadSha ?? "")
+    .trim()
+    .toLowerCase();
+  if (!expected || expected === "unknown") {
+    return "ClawSweeper verdict re-check needs the reviewed PR head SHA";
+  }
+  let latest: { parsed: LooseRecord; at: number } | null = null;
+  for (const comment of comments ?? []) {
+    const parsed = parseTrustedAutomation(comment, { trustedAuthors });
+    if (!parsed || String(parsed.expected_head_sha ?? "").toLowerCase() !== expected) continue;
+    const at = Date.parse(String(comment.updated_at ?? comment.created_at ?? "")) || 0;
+    if (!latest || at >= latest.at) latest = { parsed, at };
+  }
+  if (!latest) return "no current ClawSweeper verdict found for the head being merged";
+  if (latest.parsed.intent !== "clawsweeper_auto_merge") {
+    return `current ClawSweeper verdict for the head being merged is not pass: ${latest.parsed.repair_reason ?? latest.parsed.intent}`;
+  }
+  return null;
+}
+
 type AutoRepairDispatchEntry = {
   repo?: unknown;
   issue_number?: unknown;

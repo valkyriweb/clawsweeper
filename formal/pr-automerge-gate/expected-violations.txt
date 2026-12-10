@@ -1,0 +1,7 @@
+# Invariants that break on the code at the sync commit (known findings).
+# check.sh fails when the set of broken invariants differs from this list.
+# Remove a line only after the finding is fixed and the check shows it holds.
+#
+# Empty: F1 (NoMergeOverFailVerdict) was fixed by re-reading the verdict right before
+# gh pr merge (automergeCurrentVerdictBlockReason in src/repair/comment-router.ts).
+# Residual window, outside the model: one gh round trip between that read and the merge call.
