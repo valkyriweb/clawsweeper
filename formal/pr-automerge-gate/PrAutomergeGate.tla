@@ -22,7 +22,8 @@ CONSTANTS
     MaxHead,                   \* number of distinct PR head commits explored
     StaleHeadBlocks,           \* reviewedHeadShaBlockReason rejects expected != current head
     MatchHeadOnMerge,          \* buildAutomergeMergeArgs passes --match-head-commit <expected>
-    RecheckVerdictBeforeMerge  \* executeAutomerge re-reads the review verdict before merging
+    RecheckVerdictBeforeMerge, \* validateAutomergeReadiness re-reads the review verdict (not in the code)
+    RecheckVerdictAtMerge      \* executeAutomerge re-reads the verdict as the last step before gh pr merge
 
 Verdicts == {"pass", "fail"}   \* "fail" = needs-changes or needs-human marker
 
@@ -128,15 +129,22 @@ RouterWaitTimesOut ==
 
 \* gh pr merge --squash [--match-head-commit expected] (buildAutomergeMergeArgs).
 \* GitHub applies the head match atomically with the merge.
+\* With RecheckVerdictAtMerge, automergeCurrentVerdictBlockReason (comment-router.ts)
+\* lists the comments fresh right before the call and blocks the merge when the
+\* current verdict for the router's head is not a pass. The read and the call are
+\* modelled as ONE step. In the code they are two gh calls, so a verdict that flips
+\* between them is not covered: that is the residual window (see README), the same
+\* as the merge landing a moment before the review edit.
 RouterMergeCall ==
     /\ router = "cleared"
     /\ pr = "open"
-    /\ IF MatchHeadOnMerge => head = routerSha
+    /\ IF /\ (MatchHeadOnMerge => head = routerSha)
+          /\ (RecheckVerdictAtMerge => review = [sha |-> routerSha, v |-> "pass"])
           THEN /\ pr' = "merged"
                /\ merged' = [sha |-> head, reviewedSha |-> routerSha,
                              verdictNow |-> CurrentVerdict]
                /\ UNCHANGED <<router, routerSha>>
-          ELSE /\ router' = "idle"         \* merge command failed -> blocked
+          ELSE /\ router' = "idle"         \* merge refused or blocked -> command ends
                /\ routerSha' = 0
                /\ UNCHANGED <<pr, merged>>
     /\ UNCHANGED <<head, checks, review>>

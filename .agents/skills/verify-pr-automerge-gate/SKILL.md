@@ -16,7 +16,7 @@ The model checks the property as two TLA+ invariants in `formal/pr-automerge-gat
 | Invariant                 | Plain words                                                    | State at sync commit         |
 | ------------------------- | -------------------------------------------------------------- | ---------------------------- |
 | `MergedCommitWasReviewed` | The merged commit is the commit the pass verdict reviewed.     | Holds                        |
-| `NoMergeOverFailVerdict`  | No merge while a fail verdict for that same commit is current. | **Breaks: known finding F1** |
+| `NoMergeOverFailVerdict`  | No merge while a fail verdict for that same commit is current. | Holds (F1 fixed; see below) |
 
 `NeverMerged` is a sanity rule that must break. It proves a merge is reachable, so the rules do not pass vacuously.
 
@@ -55,13 +55,13 @@ Needs Node 24+, pnpm, Java 11+ (`JAVA` overrides), and TLC 1.7.4. The script dow
 How it works:
 
 1. `derive-guards.mjs` reads the guards from the real code: it calls `buildAutomergeMergeArgs` and `reviewedHeadShaBlockReason` from `dist/`, and probes the bodies of `classifyAutomergePass`, `validateAutomergeReadiness` and `executeAutomerge` in `src/repair/comment-router.ts`.
-2. It writes the TLC config with `StaleHeadBlocks`, `MatchHeadOnMerge` and `RecheckVerdictBeforeMerge` set from that code.
+2. It writes the TLC config with `StaleHeadBlocks`, `MatchHeadOnMerge`, `RecheckVerdictBeforeMerge` and `RecheckVerdictAtMerge` set from that code.
 3. TLC checks every order of review edits, pushes, check results and router steps for one PR with up to 2 head commits.
 4. The script compares the broken invariants with `expected-violations.txt`.
 
 | Exit | Meaning                                                                                                               |
 | ---- | --------------------------------------------------------------------------------------------------------------------- |
-| 0    | Only the known findings break.                                                                                        |
+| 0    | Only the known findings break (none today).                                                                                        |
 | 1    | `NEW VIOLATION`: the change removed a guard. `NOW HOLDS`: a finding is fixed. `SANITY FAILED`: no merge is reachable. |
 | 2    | Tooling problem (checksum, TLC did not finish, unknown argument).                                                     |
 
@@ -84,17 +84,17 @@ Do not weaken an invariant or remove a guard from the model to make the check pa
 
 For drift after changes that skipped this check, use `/maintain-formal-verification-skill`.
 
-## Known finding F1 (open at the sync commit)
+## Finding F1 (fixed)
 
 **Rule:** `NoMergeOverFailVerdict`. ClawSweeper must not merge while its current review of that commit says fail.
 
-**Path (6 steps):** checks finish green → review posts pass for commit H → router picks up the pass → review posts fail (needs-changes) for the same H → router sees green checks on H → router merges H.
+**Path before the fix (6 steps):** checks finish green → review posts pass for commit H → router picks up the pass → review posts fail (needs-changes) for the same H → router sees green checks on H → router merges H. `executeAutomerge` and `validateAutomergeReadiness` re-read only the PR view, and the review lane and the router use different concurrency groups.
 
-**Why:** the router takes `expected_head_sha` from the pass marker when it lists comments. `executeAutomerge` and `validateAutomergeReadiness` then re-read only the PR view (head, checks, labels, mergeability). Neither re-reads the review verdict. The review lane (`sweep.yml`) and the router (`repair-comment-router.yml`) use different concurrency groups, so a `/clawsweeper re-review` or scheduled re-review can edit the verdict during the router's transient wait (default up to 10 minutes). `--match-head-commit` does not help: the commit did not move.
+**Fix:** `automergeCurrentVerdictBlockReason` (`src/repair/comment-router.ts`) lists the PR comments fresh from GitHub as the last step before `gh pr merge` and blocks unless the latest trusted verdict bound to the merged SHA is a pass (`currentVerdictMergeBlockReason`, `comment-router-core.ts`). Commands that carry a maintainer override (`verdict_override`) or a maintainer approval are not bound to the verdict comment. `--match-head-commit` stays. After a successful merge the verdict is read once more and a flip is logged as `late_verdict_flip`.
 
-**Replay:** `replay-f1.test.mjs` FLIP variant. The comment flips to needs-changes before the router's `executeAutomerge` PR view; the router still calls `gh pr merge 2 ... --match-head-commit H`.
+**Model:** `RecheckVerdictAtMerge` (derived by `derive-guards.mjs`) makes `RouterMergeCall` refuse when the review is not a pass for the router's head. Re-checking only in `validateAutomergeReadiness` (`RecheckVerdictBeforeMerge`) still breaks, which is why the check sits at the merge call.
 
-**Model experiment:** with `RecheckVerdictBeforeMerge = TRUE` the rule still breaks: the review can flip between the readiness check and the merge call. Shrinking the window does not close it.
+**Residual window (not modeled):** the model treats the verdict read and the merge request as one step. In the code they are two `gh` calls, so a flip landing between them still merges. `replay-f1.test.mjs` RESIDUAL WINDOW shows it. It equals the merge landing a moment before the review edit; closing it needs a GitHub-side precondition on the comment or one lock shared by the review lane and the router.
 
 ## What the model leaves out
 

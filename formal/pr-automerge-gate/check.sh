@@ -49,7 +49,7 @@ run_tlc() {
   local name="${1%.cfg}"
   (cd "$out" && "$java_bin" -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers 1 -continue \
     -config "$1" -metadir "$out/states-$name" PrAutomergeGate.tla >"$out/$name.out" 2>&1) || true
-  grep -oE 'Invariant [A-Za-z]+ is violated' "$out/$name.out" | awk '{print $2}' | sort -u
+  grep -oE 'Invariant [A-Za-z]+ is violated' "$out/$name.out" | awk '{print $2}' | sort -u || true
 }
 
 sanity="$(run_tlc Sanity.cfg)"
@@ -63,7 +63,7 @@ if ! grep -q 'Model checking completed' "$out/PrAutomergeGate.out"; then
   echo "TLC did not finish. See $out/PrAutomergeGate.out" >&2
   exit 2
 fi
-expected="$(grep -vE '^[[:space:]]*(#|$)' "$here/expected-violations.txt" | sort -u)"
+expected="$(grep -vE '^[[:space:]]*(#|$)' "$here/expected-violations.txt" | sort -u || true)"
 grep -E 'states generated' "$out/PrAutomergeGate.out" | tail -1
 echo "broken:   $(echo ${broken:-none} | tr '\n' ' ')"
 echo "expected: $(echo ${expected:-none} | tr '\n' ' ')"

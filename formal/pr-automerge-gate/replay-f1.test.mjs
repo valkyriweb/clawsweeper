@@ -32,6 +32,7 @@ const isPrView = a[0] === 'pr' && a[1] === 'view';
 if (isPrView) s.prViews = (s.prViews || 0) + 1;
 if (s.flip && !s.flipped) {
   const hit = s.flip.onPrView ? (isPrView && s.prViews === s.flip.onPrView)
+            : s.flip.onMerge ? (a[0] === 'pr' && a[1] === 'merge')
             : s.flip.onCallIndex !== undefined ? idx === s.flip.onCallIndex : false;
   if (hit) {
     s.comment.body = s.flip.body;
@@ -172,19 +173,28 @@ test("PRE-FLIPPED: comment already needs-changes before listing -> no merge", (t
   assert.equal(r.mergeCalls.length, 0);
 });
 
-test("FLIP: comment flipped to needs-changes (same sha H) at 2nd pr view (inside executeAutomerge) -> observe merge", (t) => {
+test("FLIP: comment flipped to needs-changes (same sha H) at 2nd pr view (inside executeAutomerge) -> no merge", (t) => {
   const r = fixture(t, {
     flip: { onPrView: Number(process.env.FLIP_PRVIEW || 2), body: body("needs-changes") },
   });
   assert.equal(r.child.status, 0, r.child.stderr);
   assert.ok(r.final.flipped, "flip must have happened");
-  // Observation test: records whether merge still happened; asserts only that it ran.
-  console.log("FLIP merge argv tail: " + (r.mergeCalls[0] || []).slice(-2).join(" "));
-  console.log(
-    "FLIP result: mergeCalls=" +
-      r.mergeCalls.length +
-      " flippedAt=" +
-      JSON.stringify(r.final.flipped),
+  assert.equal(
+    r.mergeCalls.length,
+    0,
+    "merge must not run over a current needs-changes verdict\n" + r.summary.join("\n"),
   );
-  console.log(r.summary.join("\n"));
+  // The verdict is re-read from GitHub after the last PR view and right before the merge call.
+  assert.ok(r.final.calls.some((x) => x[0] === "api" && /issues\/2\/comments/.test(x.join(" "))));
+});
+
+test("RESIDUAL WINDOW: comment flipped after the verdict re-read, as gh pr merge starts -> merge still runs (documented gap)", (t) => {
+  const r = fixture(t, { flip: { onMerge: true, body: body("needs-changes") } });
+  assert.equal(r.child.status, 0, r.child.stderr);
+  assert.ok(r.final.flipped, "flip must have happened");
+  // Not closable from the router: GitHub has no merge precondition on a comment. The flip lands one
+  // gh round trip after the re-read, which is indistinguishable from the merge winning the race.
+  // If this ever starts failing the window was closed: change the assertion and the README.
+  assert.equal(r.mergeCalls.length, 1);
+  assert.ok(r.mergeCalls[0].join(" ").includes("--match-head-commit " + H));
 });

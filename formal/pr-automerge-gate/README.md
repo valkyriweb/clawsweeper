@@ -7,11 +7,11 @@ Agent instructions: [`.agents/skills/verify-pr-automerge-gate/SKILL.md`](../../.
 **ClawSweeper merges a PR only when the current ClawSweeper verdict for the exact merged commit is pass.**
 
 - Part 1, `MergedCommitWasReviewed` — holds. `--match-head-commit` in `buildAutomergeMergeArgs` carries it; the router's stale-head checks are a second layer.
-- Part 2, `NoMergeOverFailVerdict` — **breaks (finding F1)**.
+- Part 2, `NoMergeOverFailVerdict` — holds since the F1 fix (it broke before: finding F1).
 
-## Finding F1 (candidate bug, not patched)
+## Finding F1 (fixed)
 
-The router can merge a commit after ClawSweeper's review of that same commit changed from pass to needs-changes.
+Before the fix the router could merge a commit after ClawSweeper's review of that same commit changed from pass to needs-changes.
 
 1. Review posts pass for commit H; checks are green.
 2. The comment router picks up the pass and holds `expected_head_sha = H`.
@@ -19,21 +19,22 @@ The router can merge a commit after ClawSweeper's review of that same commit cha
 4. `executeAutomerge` re-reads the PR view only: head is still H, checks green.
 5. `gh pr merge --match-head-commit H` succeeds.
 
+Fix: `automergeCurrentVerdictBlockReason` lists the PR comments fresh as the last step before `gh pr merge` and blocks unless the latest trusted verdict for the merged SHA is a pass. `--match-head-commit` stays. Re-checking inside `validateAutomergeReadiness` alone is not enough (model experiment: `RecheckVerdictBeforeMerge = TRUE` still breaks), so the check sits right at the merge call (`RecheckVerdictAtMerge`).
+
 Evidence:
 
-- TLC: shortest path above, 6 steps, 68 distinct states (MaxHead = 2).
-- Replay: `replay-f1.test.mjs` FLIP variant runs the real `dist/repair/comment-router.js` with a stub `gh`. The comment flips before the `executeAutomerge` PR view; the router still calls `gh pr merge`. CONTROL merges; PRE-FLIPPED does not.
-- Not reproduced live on GitHub (out of scope: no merges).
+- TLC: the 6-step path above no longer exists; `check.sh` exits 0 with no violation (66 distinct states). Scratch break (replace the recheck by `null`) gives `NEW VIOLATION: NoMergeOverFailVerdict`.
+- Replay: `replay-f1.test.mjs` FLIP now makes no `gh pr merge` call; CONTROL still merges; PRE-FLIPPED still does not.
 
-Model experiment: re-reading the verdict inside `validateAutomergeReadiness` (`RecheckVerdictBeforeMerge = TRUE`) shrinks the window but the rule still breaks between the readiness check and the merge call. A fix needs the review lane and the router to agree on the verdict at merge time (for example a lock, or a fail verdict that also removes merge eligibility the router re-checks atomically). That is a design decision for Luke; no product change was made.
+Residual window, outside the model: the model reads the verdict and merges in one step. In the code that is two `gh` calls (one comments list, then `gh pr merge`), so a flip landing between them still merges (`replay-f1.test.mjs` RESIDUAL WINDOW). It is equivalent to the merge landing just before the review edit. Closing it needs a GitHub-side merge precondition on the comment, or one lock shared by the review lane and the router. After a merge the router reads the verdict once more and logs `late_verdict_flip` when it changed.
 
 ## Able to fail
 
-Scratch break in the real code: delete the `--match-head-commit` push in `buildAutomergeMergeArgs` (`src/repair/comment-router-core.ts`). `check.sh` then derives `MatchHeadOnMerge = FALSE` and exits 1 with `NEW VIOLATION: MergedCommitWasReviewed` (path: router clears the merge for H → someone pushes H2 → router merges H2). Break reverted; check back to exit 0 with only F1.
+Scratch break in the real code: delete the `--match-head-commit` push in `buildAutomergeMergeArgs` (`src/repair/comment-router-core.ts`). `check.sh` then derives `MatchHeadOnMerge = FALSE` and exits 1 with `NEW VIOLATION: MergedCommitWasReviewed` (path: router clears the merge for H → someone pushes H2 → router merges H2). Break reverted; check back to exit 0. Second scratch break: replace the verdict recheck by `null` → `NEW VIOLATION: NoMergeOverFailVerdict`.
 
-## Chart (sync commit d598b09bba)
+## Chart (sync commit d598b09bba, before the F1 fix)
 
-States in pink are a merge that breaks the property. Hidden: the `Done` stutter step only.
+The chart is the pre-fix model: it still shows the F1 path. After the fix the `router merges` step from "review says fail" no longer exists. States in pink are a merge that breaks the property. Hidden: the `Done` stutter step only.
 
 ```mermaid
 ---
@@ -122,7 +123,7 @@ stateDiagram-v2
 | `PrAutomergeGate.tla`     | TLA+ model; each action names its code                                          |
 | `derive-guards.mjs`       | reads guard constants from the code, prints the TLC config                      |
 | `check.sh`                | one-command check (build, derive, TLC, compare with expected)                   |
-| `expected-violations.txt` | known findings (F1)                                                             |
+| `expected-violations.txt` | known findings (none; F1 fixed)                                                 |
 | `view.mjs`                | reader's words for `/statechart`                                                |
 | `chart.mmd`               | chart at the sync commit                                                        |
 | `replay-f1.test.mjs`      | replay of F1 on the real router with a stub `gh` (evidence; not in `pnpm test`) |

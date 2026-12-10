@@ -10,9 +10,8 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../..");
-const { buildAutomergeMergeArgs, reviewedHeadShaBlockReason } = await import(
-  path.join(root, "dist/repair/comment-router-core.js")
-);
+const { buildAutomergeMergeArgs, currentVerdictMergeBlockReason, reviewedHeadShaBlockReason } =
+  await import(path.join(root, "dist/repair/comment-router-core.js"));
 const routerSource = fs.readFileSync(path.join(root, "src/repair/comment-router.ts"), "utf8");
 
 const reviewed = "a".repeat(40);
@@ -58,11 +57,50 @@ const recheckVerdictBeforeMerge =
     readiness,
   ) || /hasTrustedPassForHead|clawsweeper-verdict/.test(execute);
 
+// Fix for F1: the verdict is re-read from GitHub as the last step before the
+// gh pr merge call: after readiness, the transient wait loop and the merge
+// message are done, with nothing between the check and the call but the
+// early return. Three things must hold: (1) the pure check treats a flipped
+// verdict as a block, (2) the helper lists comments fresh (not the per-run
+// cache) and uses that check, (3) executeAutomerge calls the helper right
+// before ghSpawn(buildAutomergeMergeArgs(...)) and returns blocked on a reason.
+const head = "a".repeat(40);
+const verdictComment = (verdict) => ({
+  user: { login: "clawsweeper[bot]" },
+  body: `<!-- clawsweeper-verdict:${verdict} item=1 sha=${head} confidence=high -->\n`,
+  created_at: "2026-01-01T00:00:00Z",
+  updated_at: "2026-01-01T00:00:00Z",
+});
+const verdictCheck = (verdict) =>
+  currentVerdictMergeBlockReason({
+    comments: [verdictComment(verdict)],
+    trustedAuthors: new Set(["clawsweeper[bot]"]),
+    expectedHeadSha: head,
+  });
+const verdictCheckWorks =
+  verdictCheck("pass") === null &&
+  verdictCheck("needs-changes") !== null &&
+  verdictCheck("needs-human") !== null;
+const helper = functionBody(routerSource, "function automergeCurrentVerdictBlockReason(");
+const helperReadsFresh =
+  /ghPaged<[^>]*>\(\s*`repos\/\$\{command\.repo\}\/issues\/\$\{command\.issue_number\}\/comments/.test(
+    helper,
+  ) &&
+  !/cachedIssueComments/.test(helper) &&
+  /currentVerdictMergeBlockReason\(/.test(helper);
+const recheckVerdictAtMerge =
+  verdictCheckWorks &&
+  helperReadsFresh &&
+  /const (\w+) = automergeCurrentVerdictBlockReason\(command\);\s*if \(\1\) \{\s*return \{[^}]*status: "blocked"[^}]*\};\s*\}\s*const result = ghSpawn\(\s*buildAutomergeMergeArgs\(/.test(
+    execute,
+  );
+
 const tla = (value) => (value ? "TRUE" : "FALSE");
 const guards = {
   StaleHeadBlocks: staleHeadBlocks,
   MatchHeadOnMerge: matchHeadOnMerge,
   RecheckVerdictBeforeMerge: recheckVerdictBeforeMerge,
+  RecheckVerdictAtMerge: recheckVerdictAtMerge,
 };
 for (const [name, value] of Object.entries(guards)) {
   process.stderr.write(`guard ${name} = ${tla(value)}\n`);
