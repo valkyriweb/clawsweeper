@@ -35,9 +35,10 @@ not be verified. The field is optional; targets without it retain the normal
 ClawSweeper review loop.
 
 A target may set `pr_review_check` to `true` (boolean, default off) to get a
-per-PR `agent-review` check run. Today `open-intelligence-south-africa/d90-hive`
-and `RedpointAdvisors/redpoint-operations` enable it; every other target keeps
-the 2026-05-18 per-item cost cutback.
+per-PR `agent-review` check run. Today `open-intelligence-south-africa/d90-hive`,
+`RedpointAdvisors/redpoint-operations`, `RedpointAdvisors/redpoint-kube`, and
+`RedpointAdvisors/redpoint-data-lake` enable it; every other target keeps the
+2026-05-18 per-item cost cutback.
 The target needs no workflow and no secret: the App private key never leaves this
 repository. `pr-review-poll.yml` runs every 5 minutes (and on demand). For each
 target with `pr_review_check: true` and route `valkyriweb` it lists open,

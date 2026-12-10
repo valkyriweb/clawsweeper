@@ -204,6 +204,8 @@ test("pr review check is an explicit boolean opt-in enabled only for opted-in ta
   assert.deepEqual(enabledRepos, [
     "open-intelligence-south-africa/d90-hive",
     "RedpointAdvisors/redpoint-operations",
+    "RedpointAdvisors/redpoint-kube",
+    "RedpointAdvisors/redpoint-data-lake",
   ]);
   for (const invalid of ["true", 1, null]) {
     const candidate = structuredClone(config);
@@ -217,6 +219,10 @@ test("pr review check is an explicit boolean opt-in enabled only for opted-in ta
   assert.equal(prReviewCheckBlockReason("Open-Intelligence-South-Africa/D90-Hive"), null);
   assert.equal(prReviewCheckBlockReason("RedpointAdvisors/redpoint-operations"), null);
   assert.equal(prReviewCheckBlockReason("redpointadvisors/redpoint-operations"), null);
+  assert.equal(prReviewCheckBlockReason("RedpointAdvisors/redpoint-kube"), null);
+  assert.equal(prReviewCheckBlockReason("redpointadvisors/redpoint-kube"), null);
+  assert.equal(prReviewCheckBlockReason("RedpointAdvisors/redpoint-data-lake"), null);
+  assert.equal(prReviewCheckBlockReason("redpointadvisors/redpoint-data-lake"), null);
   assert.match(prReviewCheckBlockReason("Detoil/centaur") ?? "", /not enabled/);
   assert.match(prReviewCheckBlockReason("unknown/repo") ?? "", /no configured profile/);
   assert.match(prReviewCheckBlockReason("") ?? "", /missing or invalid/);
