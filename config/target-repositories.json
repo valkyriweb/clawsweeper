@@ -484,6 +484,38 @@
         "issue": [],
         "pull_request": []
       }
+    },
+    {
+      "target_repo": "RedpointAdvisors/redpoint-kube",
+      "display_name": "Redpoint Kube",
+      "checkout_dir": "redpoint-kube",
+      "github_app_credential_route": "valkyriweb",
+      "automation_policy": "review_only",
+      "issue_close_dry_run": true,
+      "include_maintainer_authored": true,
+      "pr_review_check": true,
+      "skip_comment_router_schedule": true,
+      "prompt_note": "Redpoint infrastructure/GitOps (private repository). Review only: never close, merge, push, or deploy automatically. Each PR gets one diff-only review published as the `agent-review` check. Flag plaintext secrets, tokens, credentials, PII, unsafe RBAC/NetworkPolicy/ingress/tool-permission widenings, unpinned or broken container image references, manifest/config regressions, and unverified claims. CI checks: `validate`, `Secret scan (Gitleaks)`, and `IaC misconfig scan (Trivy)`.",
+      "apply_close_rules": {
+        "issue": [],
+        "pull_request": []
+      }
+    },
+    {
+      "target_repo": "RedpointAdvisors/redpoint-data-lake",
+      "display_name": "Redpoint Data Lake",
+      "checkout_dir": "redpoint-data-lake",
+      "github_app_credential_route": "valkyriweb",
+      "automation_policy": "review_only",
+      "issue_close_dry_run": true,
+      "include_maintainer_authored": true,
+      "pr_review_check": true,
+      "skip_comment_router_schedule": true,
+      "prompt_note": "Redpoint Data Lake (private repository). Review only: never close, merge, push, or deploy automatically. Each PR gets one diff-only review published as the `agent-review` check. Flag plaintext secrets, tokens, credentials, PII, overly broad cloud IAM/Terraform permissions, unapproved paid third-party API dependencies, interactive-only tool leaks in headless pipelines, schema/config regressions, and unverified claims. CI checks: `python-checks`, `terraform-validate`, and `orchestrator-typecheck`.",
+      "apply_close_rules": {
+        "issue": [],
+        "pull_request": []
+      }
     }
   ]
 }
