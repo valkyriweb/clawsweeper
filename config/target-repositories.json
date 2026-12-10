@@ -468,6 +468,22 @@
         "issue": [],
         "pull_request": []
       }
+    },
+    {
+      "target_repo": "RedpointAdvisors/redpoint-operations",
+      "display_name": "Redpoint Operations",
+      "checkout_dir": "redpoint-operations",
+      "github_app_credential_route": "valkyriweb",
+      "automation_policy": "review_only",
+      "issue_close_dry_run": true,
+      "include_maintainer_authored": true,
+      "pr_review_check": true,
+      "skip_comment_router_schedule": true,
+      "prompt_note": "Redpoint Operations is a private client operations platform and OpenClaw source-of-truth repository for Redpoint Advisors (Next.js/TypeScript ops portal in `src/`, OpenClaw team config and workspaces in `openclaw/`, CI/scripts in `.github/workflows/` and `scripts/`). Review only: never close, merge, push, or deploy automatically. Each PR gets one diff-only review published as the `agent-review` check. Flag secrets, tokens, credentials, client PII, unsafe auth/RBAC or Keycloak/OpenClaw sandbox tool-allowlist widenings, broken model catalog IDs or delivery-mode mismatches in `openclaw/openclaw.json`, supply-chain or CI regressions, and claims without verification. Required CI checks: `Typecheck, test, build` and `Secret scan`.",
+      "apply_close_rules": {
+        "issue": [],
+        "pull_request": []
+      }
     }
   ]
 }
