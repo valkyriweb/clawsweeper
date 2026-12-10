@@ -25,6 +25,7 @@ import {
   commandHasAction,
   commentRouterAutomationBlockReason,
   createCachedIssueCommentsLookup,
+  currentVerdictMergeBlockReason,
   createCachedIssueCommentsLookupAsync,
   commandResponseMarker,
   commandResponseMarkerPrefix,
@@ -2455,5 +2456,54 @@ test("author read-only command authorization allows own re-review and hatch", ()
       target: { kind: "pull_request", author: "nickmopen" },
     }),
     false,
+  );
+});
+
+test("currentVerdictMergeBlockReason merges only on a current pass for the exact head", () => {
+  const trustedAuthors = new Set(["clawsweeper[bot]"]);
+  const head = "a".repeat(40);
+  const comment = (
+    verdict: string,
+    sha: string,
+    updatedAt: string,
+    login = "clawsweeper[bot]",
+  ) => ({
+    user: { login },
+    body: `<!-- clawsweeper-verdict:${verdict} item=2 sha=${sha} confidence=high -->\n**Summary**\n\nbody\n`,
+    created_at: "2026-09-22T00:01:00Z",
+    updated_at: updatedAt,
+  });
+  const reason = (comments: unknown[], expectedHeadSha: unknown = head) =>
+    currentVerdictMergeBlockReason({ comments, trustedAuthors, expectedHeadSha });
+
+  assert.equal(reason([comment("pass", head, "2026-09-22T00:02:00Z")]), null);
+  // The F1 flip: the same durable comment now says needs-changes for the same head.
+  assert.match(
+    reason([comment("needs-changes", head, "2026-09-22T00:05:00Z")]) ?? "",
+    /not pass.*needs-changes/,
+  );
+  assert.match(reason([comment("needs-human", head, "2026-09-22T00:05:00Z")]) ?? "", /not pass/);
+  // The latest edit wins, in either order of listing.
+  const pass = comment("pass", head, "2026-09-22T00:02:00Z");
+  const fail = comment("needs-changes", head, "2026-09-22T00:05:00Z");
+  assert.match(reason([pass, fail]) ?? "", /not pass/);
+  assert.match(reason([fail, pass]) ?? "", /not pass/);
+  assert.equal(reason([fail, comment("pass", head, "2026-09-22T00:09:00Z")]), null);
+  // A verdict for another commit, an untrusted author, or no verdict never counts as pass.
+  assert.match(
+    reason([comment("pass", "b".repeat(40), "2026-09-22T00:02:00Z")]) ?? "",
+    /no current/,
+  );
+  assert.match(
+    reason([comment("pass", head, "2026-09-22T00:02:00Z", "random-user")]) ?? "",
+    /no current/,
+  );
+  assert.match(reason([]) ?? "", /no current/);
+  assert.match(reason([pass], "unknown") ?? "", /head SHA/);
+  assert.match(reason([pass], null) ?? "", /head SHA/);
+  // A failing verdict for an older head does not block the current head's pass.
+  assert.equal(
+    reason([comment("needs-changes", "b".repeat(40), "2026-09-22T00:09:00Z"), pass]),
+    null,
   );
 });
