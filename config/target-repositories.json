@@ -468,6 +468,22 @@
         "issue": [],
         "pull_request": []
       }
+    },
+    {
+      "target_repo": "RedpointAdvisors/redpoint-operations",
+      "display_name": "Redpoint Operations",
+      "checkout_dir": "redpoint-operations",
+      "github_app_credential_route": "valkyriweb",
+      "automation_policy": "review_only",
+      "issue_close_dry_run": true,
+      "include_maintainer_authored": true,
+      "pr_review_check": true,
+      "skip_comment_router_schedule": true,
+      "prompt_note": "Redpoint Operations (private repository). Review only: never close, merge, push, or deploy automatically. Each PR gets one diff-only review published as the `agent-review` check. Flag secrets, tokens, credentials, PII, unsafe auth/RBAC or tool-permission widenings, config/schema or CI/supply-chain regressions, and unverified claims. Required CI checks: `Typecheck, test, build` and `Secret scan`.",
+      "apply_close_rules": {
+        "issue": [],
+        "pull_request": []
+      }
     }
   ]
 }
