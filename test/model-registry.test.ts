@@ -69,6 +69,8 @@ test("GPT-6 and 6.2 routes validate for their actual harness", () => {
     "gpt-6-sol-200k",
     "gpt-6.2-astra",
     "gpt-6.2-astra-200k",
+    "gpt-6.3-astra",
+    "gpt-6.3-astra-200k",
     "gpt-6.2-sol",
     "gpt-6.2-sol-200k",
   ]) {
