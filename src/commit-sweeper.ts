@@ -22,6 +22,7 @@ import {
 } from "./commit-review-providers.js";
 import { runText } from "./command.js";
 import { buildInlinePatch, DEFAULT_INLINE_PATCH_MAX_BYTES } from "./pr-inline-patch.js";
+import { evaluatePrPreflight, formatPatchIdMarker, type PriorCheckRun } from "./pr-preflight.js";
 import { filterUpstreamSyncMerges, gitRunnerFor } from "./commit-review-selection.js";
 import { ghRetryKind, ghRetryWaitMs } from "./github-retry.js";
 import { repositoryProfileFor, requireTargetRepo } from "./repository-profiles.js";
@@ -510,6 +511,9 @@ function publishCheckCommand(args: Args): void {
     ...(argString(args, "details_url", "")
       ? { detailsUrl: argString(args, "details_url", "") }
       : {}),
+    ...(argString(args, "code_patch_id", "")
+      ? { codePatchId: argString(args, "code_patch_id", "") }
+      : {}),
   });
 }
 
@@ -530,6 +534,13 @@ function setCheckCommand(args: Args): void {
   }
   const workDir = resolve(argString(args, "work_dir", "."));
   ensureDir(workDir);
+  const codePatchId = argString(args, "code_patch_id", "");
+  const explicitText = argString(args, "text", "");
+  const textParts = [
+    ...(explicitText ? [explicitText] : []),
+    ...(codePatchId ? [formatPatchIdMarker(codePatchId)] : []),
+  ];
+  const combinedText = textParts.join("\n");
   upsertCheckRun({
     targetRepo,
     sha,
@@ -540,11 +551,137 @@ function setCheckCommand(args: Args): void {
       : {}),
     title: argString(args, "title", status === "in_progress" ? "Review running" : "Review failed"),
     summary: argString(args, "summary", ""),
+    ...(combinedText ? { text: combinedText } : {}),
     ...(argString(args, "details_url", "")
       ? { detailsUrl: argString(args, "details_url", "") }
       : {}),
     payloadPath: join(workDir, `${sha}.set-check.json`),
   });
+}
+
+function collectPriorPrShas(targetRepo: string, prNumber: string, headSha: string): string[] {
+  const seen = new Set<string>([headSha]);
+  const prior: string[] = [];
+  const pushSha = (candidate: string): void => {
+    const sha = candidate.trim().toLowerCase();
+    if (!/^[0-9a-f]{40}$/.test(sha) || seen.has(sha)) return;
+    seen.add(sha);
+    prior.push(sha);
+  };
+  try {
+    const timelineRaw = runText(
+      "gh",
+      [
+        "api",
+        `repos/${targetRepo}/issues/${prNumber}/timeline?per_page=100`,
+        "--jq",
+        '[.[] | select(.event == "head_ref_force_pushed") | .before // empty] | reverse | .[]',
+      ],
+      { maxBuffer: 1024 * 1024, trim: "both" },
+    );
+    for (const line of timelineRaw.split("\n")) pushSha(line);
+  } catch {
+    // Fail-open: timeline lookup is a token-saving optimization, never a blocker.
+  }
+  try {
+    const commitsRaw = runText(
+      "gh",
+      [
+        "api",
+        `repos/${targetRepo}/pulls/${prNumber}/commits?per_page=50`,
+        "--jq",
+        "[.[].sha] | reverse | .[]",
+      ],
+      { maxBuffer: 1024 * 1024, trim: "both" },
+    );
+    for (const line of commitsRaw.split("\n")) pushSha(line);
+  } catch {
+    // Fail-open on commit list fetch errors.
+  }
+  return prior.slice(0, 5);
+}
+
+interface RawCheckRunRecord {
+  status?: string;
+  conclusion?: string;
+  details_url?: string;
+  output?: {
+    summary?: string;
+    text?: string;
+  };
+}
+
+function fetchPriorCheckRuns(
+  targetRepo: string,
+  prNumber: string,
+  headSha: string,
+  checkName: string,
+): PriorCheckRun[] {
+  const encodedName = encodeURIComponent(checkName);
+  const appId = process.env.CLAWSWEEPER_CHECK_APP_ID?.trim();
+  const appFilter = appId && /^\d+$/.test(appId) ? `&app_id=${appId}` : "";
+  const results: PriorCheckRun[] = [];
+  for (const sha of collectPriorPrShas(targetRepo, prNumber, headSha)) {
+    try {
+      const raw = runText(
+        "gh",
+        [
+          "api",
+          `repos/${targetRepo}/commits/${sha}/check-runs?check_name=${encodedName}${appFilter}&filter=latest`,
+          "--jq",
+          ".check_runs",
+        ],
+        { maxBuffer: 1024 * 1024, trim: "both" },
+      );
+      const parsed = JSON.parse(raw) as RawCheckRunRecord[];
+      if (!Array.isArray(parsed)) continue;
+      for (const item of parsed) {
+        results.push({
+          sha,
+          status: item.status ?? "",
+          conclusion: item.conclusion ?? "",
+          summary: item.output?.summary ?? "",
+          text: item.output?.text ?? "",
+          detailsUrl: item.details_url ?? "",
+        });
+      }
+    } catch {
+      // Fail-open per commit.
+    }
+  }
+  return results;
+}
+
+function preflightCommand(args: Args): void {
+  const targetDir = resolve(argString(args, "target_dir", "."));
+  const baseSha = assertSha(argString(args, "base_sha", ""), "base_sha");
+  const headSha = assertSha(argString(args, "head_sha", ""), "head_sha");
+  const targetRepo = argString(args, "target_repo", "");
+  const prNumber = argString(args, "pr_number", "");
+  const checkName = argString(args, "check_name", "agent-review");
+  const priorChecksJson = argString(args, "prior_checks_json", "");
+  const diffText = runText(
+    "git",
+    ["diff", "--no-color", "--no-ext-diff", `${baseSha}..${headSha}`],
+    {
+      cwd: targetDir,
+      maxBuffer: 16 * 1024 * 1024,
+      trim: "none",
+    },
+  );
+  let priorChecks: PriorCheckRun[] = [];
+  if (priorChecksJson) {
+    priorChecks = JSON.parse(readFileSync(priorChecksJson, "utf8")) as PriorCheckRun[];
+  } else if (targetRepo && prNumber && !argBool(args, "skip_prior_checks")) {
+    priorChecks = fetchPriorCheckRuns(requireTargetRepo(targetRepo), prNumber, headSha, checkName);
+  }
+  const decision = evaluatePrPreflight(diffText, priorChecks);
+  const promptOut = argString(args, "prompt_out", "");
+  if (promptOut) {
+    ensureDir(dirname(resolve(promptOut)));
+    writeFileSync(resolve(promptOut), decision.promptContext, "utf8");
+  }
+  console.log(JSON.stringify(decision, null, 2));
 }
 
 function collectMarkdownFiles(dir: string): string[] {
@@ -901,6 +1038,7 @@ export function main(argv = process.argv.slice(2)): void {
   else if (command === "filter-sync-merges") filterSyncMergesCommand(args);
   else if (command === "publish-check") publishCheckCommand(args);
   else if (command === "set-check") setCheckCommand(args);
+  else if (command === "preflight") preflightCommand(args);
   else if (command === "reports") reportsCommand(args);
   else if (command === "copy-artifacts") copyArtifactsCommand(args);
   else if (command === "dispatch-findings") dispatchFindingsCommand(args);
