@@ -409,6 +409,35 @@
       }
     },
     {
+      "target_repo": "leo-labs-ai/forge",
+      "display_name": "Forge (software-factory CLI & manager)",
+      "checkout_dir": "forge",
+      "github_app_credential_route": "valkyriweb",
+      "automation_policy": "full",
+      "issue_close_dry_run": true,
+      "include_maintainer_authored": true,
+      "skip_comment_router_schedule": true,
+      "prompt_note": "Forge is Luke's standalone software-factory CLI (`fsx`), workspace packages (`@valkyriweb/forge-sessions`, `@valkyriweb/forge-trophies`), embedded SQLite work graph, and persistent Forge Manager ops (`ops/manager/`). Local checkout lives at `~/Projects/personal/forge/`; GitHub repo is `leo-labs-ai/forge`. Canonical doctrine lives in `~/Projects/personal/estate/forge/` — do not duplicate progression plans here. Preserve `~/.forge` paths/schemas unless a reviewed migration with rollback exists; keep mutating commands dry-run by default; keep domain code provider-neutral; never touch live `~/.forge` in tests; never add Pi/Claude/Codex harness-owned extensions. Service areas: `area:cli` (src/cli.js, triage, graph, equivalence, reconcile, seams), `area:sessions` (packages/forge-sessions: Pi/Lore indexing, redaction, leak gate, QMD, scan-pilot), `area:trophies` (packages/forge-trophies: mining, relatedness, digests), `area:ops` (ops/launchd, ops/manager posture/wake scripts), `area:docs`, `area:tests`. Use at most two area tags; `area:cross-cutting` when it spans many. Required gate: `npm run verify` (import boundaries, root + workspace tests, pack manifests, and isolated tarball-install smoke) plus `python3 -m unittest ops/manager/test_forge_posture.py` when `ops/manager/` changes.",
+      "apply_close_rules": {
+        "issue": [
+          "implemented_on_main",
+          "duplicate_or_superseded",
+          "cannot_reproduce",
+          "incoherent",
+          "not_actionable_in_repo",
+          "stale_insufficient_info"
+        ],
+        "pull_request": [
+          "implemented_on_main",
+          "mostly_implemented_on_main",
+          "duplicate_or_superseded",
+          "cannot_reproduce",
+          "incoherent",
+          "not_actionable_in_repo"
+        ]
+      }
+    },
+    {
       "target_repo": "Detoil/centaur",
       "display_name": "Centaur (Detoil agent-run companies app)",
       "checkout_dir": "centaur",
