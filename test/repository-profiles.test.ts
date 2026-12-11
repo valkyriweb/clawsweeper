@@ -202,6 +202,7 @@ test("pr review check is an explicit boolean opt-in enabled only for opted-in ta
     .filter((entry: { pr_review_check?: unknown }) => entry.pr_review_check === true)
     .map((entry: { target_repo: string }) => entry.target_repo);
   assert.deepEqual(enabledRepos, [
+    "leo-labs-ai/forge",
     "open-intelligence-south-africa/d90-hive",
     "RedpointAdvisors/redpoint-operations",
     "RedpointAdvisors/redpoint-kube",
