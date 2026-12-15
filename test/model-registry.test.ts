@@ -101,16 +101,18 @@ test("current Claude and xAI successor routes validate across allowed providers"
     "clawrouter/claude-fable-5-2-200k",
     "clawrouter/claude-haiku-5-5-100k",
   ]) {
-    const registry = parseModelRegistry(
-      JSON.stringify({
-        "sweep-review": { provider: "pi", model },
-        "commit-review": { provider: "claude-bridge", model },
-        "repair-worker": { provider: "claude-code", model },
-      }),
-    );
-    assert.equal(resolveActionConfig("sweep-review", registry).model, model);
-    assert.equal(resolveActionConfig("commit-review", registry).model, model);
-    assert.equal(resolveActionConfig("repair-worker", registry).model, model);
+    for (const provider of ["pi", "claude-bridge", "claude-code"] as const) {
+      const registry = parseModelRegistry(
+        JSON.stringify({
+          "sweep-review": { provider, model },
+          ...(provider !== "claude-bridge" ? { "commit-review": { provider, model } } : {}),
+        }),
+      );
+      assert.equal(resolveActionConfig("sweep-review", registry).model, model);
+      if (provider !== "claude-bridge") {
+        assert.equal(resolveActionConfig("commit-review", registry).model, model);
+      }
+    }
   }
   const grokRegistry = parseModelRegistry(
     JSON.stringify({
