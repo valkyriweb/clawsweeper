@@ -42,82 +42,56 @@ export const REASONING_EFFORTS: readonly ReasoningEffort[] = [
 const REASONING_EFFORT_SET = new Set<ReasoningEffort>(REASONING_EFFORTS);
 
 /** Models allowed per review provider. `codex` is served today; the anthropic
- * family (opus/sonnet) is reachable through `pi` / `claude-bridge` /
- * `claude-code`. Deprecated entries stay listed so existing config validates but
- * are flagged by the catalog. */
+ * family (opus/sonnet/fable/haiku) is reachable through `pi` / `claude-bridge`
+ * / `claude-code`. Retired models are removed rather than kept deprecated. */
 export const PROVIDER_MODELS: Readonly<Record<ReviewProvider, readonly string[]>> = {
   codex: [
-    "gpt-5.6-terra",
-    "gpt-5.5",
-    "gpt-5.6-luna",
-    "gpt-5.6-terra-200k",
-    "gpt-5.6-sol",
-    "gpt-6-astra",
-    "gpt-6-astra-200k",
-    "gpt-6.2-astra",
-    "gpt-6.2-astra-200k",
     "gpt-6.3-astra",
     "gpt-6.3-astra-200k",
     "gpt-6.2-sol",
     "gpt-6.2-sol-200k",
     "gpt-6-luna",
     "gpt-6-luna-200k",
-    "gpt-6-sol",
-    "gpt-6-sol-200k",
+    "gpt-6.1-terra",
+    "gpt-6.1-terra-200k",
   ],
   pi: [
-    "clawrouter/claude-opus-5",
-    "clawrouter/claude-opus-5-200k",
-    "clawrouter/claude-sonnet-5-200k",
-    "clawrouter/claude-fable-5-1-200k",
-    "clawrouter/claude-haiku-4-5",
-    "clawrouter/xai/grok-4.6",
-    "clawrouter/gpt-6-astra",
-    "clawrouter/gpt-6.2-astra",
-    "clawrouter/gpt-6.2-astra-200k",
+    "clawrouter/claude-opus-5-5",
+    "clawrouter/claude-opus-5-5-200k",
+    "clawrouter/claude-sonnet-5-5",
+    "clawrouter/claude-sonnet-5-5-200k",
+    "clawrouter/claude-fable-5-2-200k",
+    "clawrouter/claude-haiku-5-5-100k",
+    "clawrouter/xai/grok-4.7-200k",
     "clawrouter/gpt-6.3-astra",
     "clawrouter/gpt-6.3-astra-200k",
     "clawrouter/gpt-6.2-sol",
     "clawrouter/gpt-6.2-sol-200k",
     "clawrouter/gpt-6-luna",
     "clawrouter/gpt-6-luna-200k",
-    "clawrouter/gpt-6-sol",
-    "clawrouter/gpt-6-sol-200k",
-    "claude-opus-4-8",
-    "claude-sonnet-4-6",
+    "clawrouter/gpt-6.1-terra",
+    "clawrouter/gpt-6.1-terra-200k",
   ],
   "claude-bridge": [
-    "clawrouter/claude-opus-5",
-    "clawrouter/claude-opus-5-200k",
-    "clawrouter/claude-sonnet-5-200k",
-    "clawrouter/claude-fable-5-1-200k",
-    "clawrouter/claude-haiku-4-5",
-    "claude-opus-4-8",
-    "claude-sonnet-4-6",
+    "clawrouter/claude-opus-5-5",
+    "clawrouter/claude-opus-5-5-200k",
+    "clawrouter/claude-sonnet-5-5",
+    "clawrouter/claude-sonnet-5-5-200k",
+    "clawrouter/claude-fable-5-2-200k",
+    "clawrouter/claude-haiku-5-5-100k",
   ],
   "claude-code": [
-    "clawrouter/claude-opus-5",
-    "clawrouter/claude-opus-5-200k",
-    "clawrouter/claude-sonnet-5-200k",
-    "clawrouter/claude-fable-5-1-200k",
-    "clawrouter/claude-haiku-4-5",
-    "claude-opus-4-8",
-    "claude-sonnet-4-6",
+    "clawrouter/claude-opus-5-5",
+    "clawrouter/claude-opus-5-5-200k",
+    "clawrouter/claude-sonnet-5-5",
+    "clawrouter/claude-sonnet-5-5-200k",
+    "clawrouter/claude-fable-5-2-200k",
+    "clawrouter/claude-haiku-5-5-100k",
   ],
 };
 
-/** Models that are retired: still valid to parse, surfaced as deprecated. */
-export const DEPRECATED_MODELS: ReadonlySet<string> = new Set([
-  "gpt-5.5",
-  // GPT-5.6 tier aliases: ClawRouter routes these to gpt-6-luna. Pin gpt-6-luna
-  // explicitly; `gpt-5.6-terra` is NOT gpt-6.1-terra (10x Luna's price).
-  "gpt-5.6-terra",
-  "gpt-5.6-terra-200k",
-  "gpt-5.6-luna",
-  "gpt-5.6-sol",
-  "claude-opus-4-8",
-  "claude-sonnet-4-6",
-]);
+/** Models that are retired: rejected from new allow-lists. */
+export const DEPRECATED_MODELS: ReadonlySet<string> = new Set([]);
 
 /** Reasoning effort is a codex-only knob; other providers ignore it. */
 export const EFFORT_PROVIDERS: ReadonlySet<ReviewProvider> = new Set(["codex"]);
@@ -152,7 +126,7 @@ export type ModelRegistry = Partial<Record<ModelAction, ActionConfigPatch>>;
 /** Production defaults — the live behaviour when the registry variable is unset.
  * `sweep-review` reflects the `CLAWSWEEPER_REVIEW_PROVIDER=pi` lock (opus). */
 export const DEFAULT_ACTION_CONFIG: Readonly<Record<ModelAction, ResolvedActionConfig>> = {
-  "sweep-review": { provider: "pi", model: "clawrouter/claude-opus-5-200k", effort: "none" },
+  "sweep-review": { provider: "pi", model: "clawrouter/claude-opus-5-5-200k", effort: "none" },
   "commit-review": { provider: "codex", model: "gpt-6-luna", effort: "medium" },
   "repair-worker": { provider: "codex", model: "gpt-6-luna", effort: "medium" },
   "issue-implementation": { provider: "codex", model: "gpt-6-luna", effort: "medium" },

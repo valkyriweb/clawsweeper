@@ -169,7 +169,7 @@ export async function classifyReviewText(
     const result = await post(
       "/messages",
       {
-        model: env.CLAWSWEEPER_LIFECYCLE_FALLBACK_MODEL || "clawrouter/claude-sonnet-5-200k",
+        model: env.CLAWSWEEPER_LIFECYCLE_FALLBACK_MODEL || "clawrouter/claude-sonnet-5-5-200k",
         max_tokens: 256,
         // Sonnet 5.5 rejects thinking.type "disabled" with HTTP 400. It does not
         // think before the answer, so omitting thinking keeps one text block.

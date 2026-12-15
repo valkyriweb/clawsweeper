@@ -5980,7 +5980,7 @@ test("runClaude post-fn timeouts surface a 'timed out' marker so slice B's escal
   assert.equal(isCodexTimeoutError(caught), true);
 });
 
-test("runClaude defaults to opus-5-200k with adaptive thinking when model is omitted", () => {
+test("runClaude defaults to opus-5-5-200k with adaptive thinking when model is omitted", () => {
   let capturedBody: unknown = null;
   const stubPost: ClaudeBridgePostFn = ({ body }) => {
     capturedBody = body;
@@ -5997,7 +5997,7 @@ test("runClaude defaults to opus-5-200k with adaptive thinking when model is omi
   (opts as unknown as { model: string }).model = "";
   runClaude(opts);
   const sent = capturedBody as { model: string; thinking?: { type: string; display: string } };
-  assert.equal(sent.model, "clawrouter/claude-opus-5-200k");
+  assert.equal(sent.model, "clawrouter/claude-opus-5-5-200k");
   assert.deepEqual(sent.thinking, { type: "adaptive", display: "summarized" });
 });
 
@@ -6018,7 +6018,7 @@ test("runClaude swaps non-Claude model ids for the Claude default before calling
     claudeOptionsForTest({ item: { number: 21 } as never, model: "gpt-5.5", postFn: stubPost }),
   );
   const sent = capturedBody as { model: string; thinking?: unknown };
-  assert.equal(sent.model, "clawrouter/claude-opus-5-200k");
+  assert.equal(sent.model, "clawrouter/claude-opus-5-5-200k");
   // Adaptive thinking attaches because the *coerced* model supports it.
   assert.deepEqual(sent.thinking, { type: "adaptive", display: "summarized" });
 });
