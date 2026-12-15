@@ -919,9 +919,9 @@ test("reviewModelForTarget honours a sweep-review registry override", () => {
   const prior = process.env.CLAWSWEEPER_MODELS;
   try {
     process.env.CLAWSWEEPER_MODELS = JSON.stringify({
-      "sweep-review": { model: "clawrouter/claude-sonnet-5-200k" },
+      "sweep-review": { model: "clawrouter/claude-sonnet-5-5-200k" },
     });
-    assert.equal(reviewModelForTarget("leo-labs-ai/pi-mono"), "clawrouter/claude-sonnet-5-200k");
+    assert.equal(reviewModelForTarget("leo-labs-ai/pi-mono"), "clawrouter/claude-sonnet-5-5-200k");
     delete process.env.CLAWSWEEPER_MODELS;
     // Unset registry falls back to the provider's default review model.
     assert.equal(typeof reviewModelForTarget("leo-labs-ai/pi-mono"), "string");
@@ -963,12 +963,12 @@ test("actionModel resolves registry override, then fallback, then default", () =
     assert.equal(actionModel("commit-review", "gpt-6-luna"), "gpt-6-luna");
     // No override, empty fallback -> built-in default.
     assert.equal(actionModel("commit-review", ""), "gpt-6-luna");
-    assert.equal(actionModel("sweep-review", ""), "clawrouter/claude-opus-5-200k");
+    assert.equal(actionModel("sweep-review", ""), "clawrouter/claude-opus-5-5-200k");
     // Registry override wins over the fallback.
     process.env.CLAWSWEEPER_MODELS = JSON.stringify({
-      "commit-review": { model: "gpt-5.5" },
+      "commit-review": { model: "gpt-6.2-sol" },
     });
-    assert.equal(actionModel("commit-review", "gpt-6-luna"), "gpt-5.5");
+    assert.equal(actionModel("commit-review", "gpt-6-luna"), "gpt-6.2-sol");
   } finally {
     if (prior === undefined) delete process.env.CLAWSWEEPER_MODELS;
     else process.env.CLAWSWEEPER_MODELS = prior;
@@ -990,7 +990,7 @@ test("actionProvider resolves registry override, then validated fallback, then d
     assert.throws(() => actionProvider("repair-worker", "pi"), /does not support provider "pi"/);
     // Registry override wins over the fallback.
     process.env.CLAWSWEEPER_MODELS = JSON.stringify({
-      "commit-review": { provider: "pi", model: "clawrouter/claude-opus-5-200k" },
+      "commit-review": { provider: "pi", model: "clawrouter/claude-opus-5-5-200k" },
     });
     assert.equal(actionProvider("commit-review", "codex"), "pi");
   } finally {

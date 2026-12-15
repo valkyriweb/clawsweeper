@@ -191,9 +191,9 @@ export const REVIEW_PROVIDER_SET: ReadonlySet<ReviewProvider> = new Set([
 
 const DEFAULT_REVIEW_PROVIDER_MODELS: ReviewProviderModels = {
   codex: "gpt-6-luna",
-  "claude-bridge": "clawrouter/claude-opus-5-200k",
-  "claude-code": "clawrouter/claude-opus-5-200k",
-  pi: "clawrouter/claude-opus-5-200k",
+  "claude-bridge": "clawrouter/claude-opus-5-5-200k",
+  "claude-code": "clawrouter/claude-opus-5-5-200k",
+  pi: "clawrouter/claude-opus-5-5-200k",
 };
 
 interface OpenClawFallbackConfig {
