@@ -5980,7 +5980,7 @@ test("runClaude post-fn timeouts surface a 'timed out' marker so slice B's escal
   assert.equal(isCodexTimeoutError(caught), true);
 });
 
-test("runClaude defaults to opus-5-200k with adaptive thinking when model is omitted", () => {
+test("runClaude defaults to opus-5-5-200k with adaptive thinking when model is omitted", () => {
   let capturedBody: unknown = null;
   const stubPost: ClaudeBridgePostFn = ({ body }) => {
     capturedBody = body;

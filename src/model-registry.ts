@@ -42,9 +42,8 @@ export const REASONING_EFFORTS: readonly ReasoningEffort[] = [
 const REASONING_EFFORT_SET = new Set<ReasoningEffort>(REASONING_EFFORTS);
 
 /** Models allowed per review provider. `codex` is served today; the anthropic
- * family (opus/sonnet) is reachable through `pi` / `claude-bridge` /
- * `claude-code`. Deprecated entries stay listed so existing config validates but
- * are flagged by the catalog. */
+ * family (opus/sonnet/fable/haiku) is reachable through `pi` / `claude-bridge`
+ * / `claude-code`. Retired models are removed rather than kept deprecated. */
 export const PROVIDER_MODELS: Readonly<Record<ReviewProvider, readonly string[]>> = {
   codex: [
     "gpt-6.3-astra",

@@ -92,6 +92,37 @@ test("current GPT-6.x routes validate for their actual harness", () => {
   }
 });
 
+test("current Claude and xAI successor routes validate across allowed providers", () => {
+  for (const model of [
+    "clawrouter/claude-opus-5-5",
+    "clawrouter/claude-opus-5-5-200k",
+    "clawrouter/claude-sonnet-5-5",
+    "clawrouter/claude-sonnet-5-5-200k",
+    "clawrouter/claude-fable-5-2-200k",
+    "clawrouter/claude-haiku-5-5-100k",
+  ]) {
+    const registry = parseModelRegistry(
+      JSON.stringify({
+        "sweep-review": { provider: "pi", model },
+        "commit-review": { provider: "claude-bridge", model },
+        "repair-worker": { provider: "claude-code", model },
+      }),
+    );
+    assert.equal(resolveActionConfig("sweep-review", registry).model, model);
+    assert.equal(resolveActionConfig("commit-review", registry).model, model);
+    assert.equal(resolveActionConfig("repair-worker", registry).model, model);
+  }
+  const grokRegistry = parseModelRegistry(
+    JSON.stringify({
+      "sweep-review": { provider: "pi", model: "clawrouter/xai/grok-4.7-200k" },
+    }),
+  );
+  assert.equal(
+    resolveActionConfig("sweep-review", grokRegistry).model,
+    "clawrouter/xai/grok-4.7-200k",
+  );
+});
+
 test("retired models are rejected from the registry allow-list", () => {
   for (const [provider, model] of [
     ["pi", "clawrouter/claude-haiku-4-5"],
@@ -99,7 +130,11 @@ test("retired models are rejected from the registry allow-list", () => {
     ["pi", "clawrouter/claude-sonnet-5-200k"],
     ["pi", "clawrouter/claude-fable-5-1-200k"],
     ["pi", "clawrouter/xai/grok-4.6"],
+    ["pi", "clawrouter/gpt-6-astra-200k"],
+    ["pi", "clawrouter/gpt-6-sol-200k"],
     ["pi", "clawrouter/gpt-6.2-astra-200k"],
+    ["codex", "gpt-6-astra"],
+    ["codex", "gpt-6-sol"],
     ["codex", "gpt-6.2-astra-200k"],
     ["codex", "gpt-5.6-sol"],
     ["codex", "gpt-5.5"],
