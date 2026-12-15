@@ -205,7 +205,9 @@ test("catalog lists current codex + anthropic models and flags effort support", 
   const opus = rows.find(
     (row) => row.provider === "pi" && row.model === "clawrouter/claude-opus-5-5-200k",
   );
-  const astra63 = rows.find((row) => row.provider === "codex" && row.model === "gpt-6.3-astra-200k");
+  const astra63 = rows.find(
+    (row) => row.provider === "codex" && row.model === "gpt-6.3-astra-200k",
+  );
   assert.ok(luna && luna.provider === "codex" && luna.supportsEffort && !luna.deprecated);
   assert.ok(astra63 && astra63.supportsEffort && !astra63.deprecated);
   assert.ok(opus && !opus.supportsEffort);
