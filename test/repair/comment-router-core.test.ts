@@ -522,7 +522,7 @@ test("command response markers can match across head changes", () => {
         workflow: "repair cluster worker",
         job_path: "jobs/openclaw/inbox/automerge-openclaw-openclaw-75423.md",
         mode: "maintainer-command",
-        model: "gpt-5.5",
+        model: "gpt-6.2-sol",
       },
     },
   );
@@ -1480,7 +1480,7 @@ test("renderResponse reports trusted repair dispatches without losing guardrails
       workflow: "repair-cluster-worker.yml",
       job_path: "jobs/openclaw/inbox/example.md",
       mode: "autonomous",
-      model: "gpt-5.5",
+      model: "gpt-6.2-sol",
       run_url: "https://github.com/openclaw/clawsweeper/actions/runs/123456789",
     },
   );
@@ -1507,7 +1507,7 @@ test("renderResponse gives command replies stateful lobster badges", () => {
   );
   const repairBody = renderResponse(
     { comment_id: "458", intent: "implement_issue", target: {} },
-    { model: "gpt-5.5" },
+    { model: "gpt-6.2-sol" },
   );
   const doneBody = renderResponse(
     {
@@ -1622,7 +1622,7 @@ test("renderResponse reports automerge repair dispatches as enabled", () => {
         workflow: "repair cluster worker",
         job_path: "jobs/openclaw/inbox/automerge-openclaw-openclaw-75401.md",
         mode: "autonomous",
-        model: "gpt-5.5",
+        model: "gpt-6.2-sol",
         run_url: "https://github.com/openclaw/clawsweeper/actions/runs/25242426838",
       },
     },
@@ -1716,7 +1716,7 @@ test("renderResponse reports issue implementation repair dispatches", () => {
       workflow: "repair cluster worker",
       job_path: "jobs/openclaw/inbox/issue-openclaw-openclaw-74113.md",
       mode: "autonomous",
-      model: "gpt-5.5",
+      model: "gpt-6.2-sol",
       run_url: "https://github.com/openclaw/clawsweeper/actions/runs/25242426839",
     },
   );
@@ -1800,7 +1800,7 @@ test("renderResponse reports automerge repair dispatches", () => {
       workflow: "repair-cluster-worker.yml",
       job_path: "jobs/openclaw/inbox/automerge-openclaw-openclaw-74156.md",
       mode: "autonomous",
-      model: "gpt-5.5",
+      model: "gpt-6.2-sol",
     },
   );
 
@@ -1826,7 +1826,7 @@ test("renderResponse reports automerge pass with failing checks as repair dispat
         workflow: "repair cluster worker",
         job_path: "jobs/openclaw/inbox/automerge-openclaw-openclaw-74506.md",
         mode: "autonomous",
-        model: "gpt-5.5",
+        model: "gpt-6.2-sol",
       },
     },
   );

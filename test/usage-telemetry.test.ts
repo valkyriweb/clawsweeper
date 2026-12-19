@@ -367,7 +367,7 @@ test("emitUsageEventOtlpHttp only broadcasts sanitized OTLP attributes", () => {
       {
         workflow: "repair-worker",
         phase: "primary",
-        model: "gpt-5.5",
+        model: "gpt-6.2-sol",
         transcript_path: "transcripts/raw-codex.jsonl",
         stderr_path: "stderr.log",
         output_path: "raw-output.json",

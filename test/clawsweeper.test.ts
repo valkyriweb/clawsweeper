@@ -993,7 +993,7 @@ test("review actions only propose valid closes and never apply directly", () => 
     item: item(),
     decision: closeDecision(),
     git,
-    runtime: { model: "gpt-5.5", reasoningEffort: "high" },
+    runtime: { model: "gpt-6.2-sol", reasoningEffort: "high" },
   });
   assert.equal(action.actionTaken, "proposed_close");
   assert.match(action.closeComment, /Thanks for the context here/);
@@ -1017,7 +1017,7 @@ test("review actions only propose valid closes and never apply directly", () => 
   assert.match(action.closeComment, /@bob/);
   assert.doesNotMatch(action.closeComment, /role: recent maintainer/);
   assert.match(action.closeComment, /role: recent area contributor/);
-  assert.match(action.closeComment, /Codex review notes: model gpt-5\.5, reasoning high;/);
+  assert.match(action.closeComment, /Codex review notes: model gpt-6\.2-sol, reasoning high;/);
 });
 
 test("review actions render deterministic close comments when model close comment is empty", () => {
@@ -1026,7 +1026,7 @@ test("review actions render deterministic close comments when model close commen
     item: item(),
     decision,
     git,
-    runtime: { model: "gpt-5.5", reasoningEffort: "high" },
+    runtime: { model: "gpt-6.2-sol", reasoningEffort: "high" },
   });
 
   assert.equal(action.actionTaken, "proposed_close");
@@ -1054,7 +1054,7 @@ test("close comments reference high-confidence merged fixing PRs", () => {
       },
     }),
     git,
-    runtime: { model: "gpt-5.5", reasoningEffort: "high" },
+    runtime: { model: "gpt-6.2-sol", reasoningEffort: "high" },
   });
 
   assert.equal(action.actionTaken, "proposed_close");
@@ -1124,7 +1124,7 @@ test("report-rendered close comments keep merged fixing PR provenance", () => {
       fixed_sha: "abcdef1234567890",
       fixed_at: "2026-04-28T12:00:00Z",
       main_sha: "abcdef1234567890",
-      review_model: "gpt-5.5",
+      review_model: "gpt-6.2-sol",
       review_reasoning_effort: "high",
     })}
 
@@ -5215,13 +5215,13 @@ test("renderEvidenceEntry fences multi-line detail and keeps single-line detail 
       detail: multiLineDetail,
       file: null,
       line: null,
-      command: "codex exec --model gpt-5.5",
+      command: "codex exec --model gpt-6.2-sol",
       sha: null,
     },
     mainSha,
   );
   assert.ok(
-    withTrailing.endsWith("  - command: `codex exec --model gpt-5.5`"),
+    withTrailing.endsWith("  - command: `codex exec --model gpt-6.2-sol`"),
     `trailing command line missing: ${JSON.stringify(withTrailing.split("\n").slice(-3))}`,
   );
 });
@@ -5512,7 +5512,7 @@ test("renderReviewTimeoutComment describes recovery instead of asking for manual
     elapsedMs: 600_123,
     timeoutMs: 600_000,
     provider: "codex",
-    model: "gpt-5.5",
+    model: "gpt-6.2-sol",
     reasoningEffort: "high",
   });
 
@@ -6012,10 +6012,10 @@ test("runClaude swaps non-Claude model ids for the Claude default before calling
       }),
     };
   };
-  // Workflow currently passes --codex-model gpt-5.5 regardless of provider; the
+  // Workflow currently passes --codex-model gpt-6.2-sol regardless of provider; the
   // bridge must not forward that to Anthropic verbatim.
   runClaude(
-    claudeOptionsForTest({ item: { number: 21 } as never, model: "gpt-5.5", postFn: stubPost }),
+    claudeOptionsForTest({ item: { number: 21 } as never, model: "gpt-6.2-sol", postFn: stubPost }),
   );
   const sent = capturedBody as { model: string; thinking?: unknown };
   assert.equal(sent.model, "clawrouter/claude-opus-5-5-200k");
@@ -6125,7 +6125,7 @@ test("isCodexTimeoutError flags spawnSync ETIMEDOUT and 'timed out' messages", (
   assert.equal(isCodexTimeoutError("Codex review failed for #4: spawnSync codex ETIMEDOUT"), true);
   assert.equal(isCodexTimeoutError("Codex review failed: timed out after 600000ms"), true);
   assert.equal(isCodexTimeoutError("Codex review failed: process exited with code 1"), false);
-  assert.equal(isCodexTimeoutError("Rate limit reached for gpt-5.5 on tokens per min"), false);
+  assert.equal(isCodexTimeoutError("Rate limit reached for gpt-6.2-sol on tokens per min"), false);
   assert.equal(isCodexTimeoutError(undefined), false);
   assert.equal(isCodexTimeoutError(null), false);
 });
