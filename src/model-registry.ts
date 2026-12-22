@@ -56,6 +56,10 @@ export const PROVIDER_MODELS: Readonly<Record<ReviewProvider, readonly string[]>
     "gpt-6.1-terra-200k",
   ],
   pi: [
+    "clawrouter/claude-opus-5-6",
+    "clawrouter/claude-opus-5-6-200k",
+    "clawrouter/claude-sonnet-5-6",
+    "clawrouter/claude-sonnet-5-6-200k",
     "clawrouter/claude-opus-5-5",
     "clawrouter/claude-opus-5-5-200k",
     "clawrouter/claude-sonnet-5-5",
@@ -73,6 +77,10 @@ export const PROVIDER_MODELS: Readonly<Record<ReviewProvider, readonly string[]>
     "clawrouter/gpt-6.1-terra-200k",
   ],
   "claude-bridge": [
+    "clawrouter/claude-opus-5-6",
+    "clawrouter/claude-opus-5-6-200k",
+    "clawrouter/claude-sonnet-5-6",
+    "clawrouter/claude-sonnet-5-6-200k",
     "clawrouter/claude-opus-5-5",
     "clawrouter/claude-opus-5-5-200k",
     "clawrouter/claude-sonnet-5-5",
@@ -81,6 +89,10 @@ export const PROVIDER_MODELS: Readonly<Record<ReviewProvider, readonly string[]>
     "clawrouter/claude-haiku-5-5-100k",
   ],
   "claude-code": [
+    "clawrouter/claude-opus-5-6",
+    "clawrouter/claude-opus-5-6-200k",
+    "clawrouter/claude-sonnet-5-6",
+    "clawrouter/claude-sonnet-5-6-200k",
     "clawrouter/claude-opus-5-5",
     "clawrouter/claude-opus-5-5-200k",
     "clawrouter/claude-sonnet-5-5",
