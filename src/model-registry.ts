@@ -138,7 +138,7 @@ export type ModelRegistry = Partial<Record<ModelAction, ActionConfigPatch>>;
 /** Production defaults — the live behaviour when the registry variable is unset.
  * `sweep-review` reflects the `CLAWSWEEPER_REVIEW_PROVIDER=pi` lock (opus). */
 export const DEFAULT_ACTION_CONFIG: Readonly<Record<ModelAction, ResolvedActionConfig>> = {
-  "sweep-review": { provider: "pi", model: "clawrouter/claude-opus-5-5-200k", effort: "none" },
+  "sweep-review": { provider: "pi", model: "clawrouter/claude-opus-5-6-200k", effort: "none" },
   "commit-review": { provider: "codex", model: "gpt-6-luna", effort: "medium" },
   "repair-worker": { provider: "codex", model: "gpt-6-luna", effort: "medium" },
   "issue-implementation": { provider: "codex", model: "gpt-6-luna", effort: "medium" },

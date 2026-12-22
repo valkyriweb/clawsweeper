@@ -4946,7 +4946,7 @@ export function resolveReviewProvider(opts: {
 }
 
 const DEFAULT_CLAUDE_BRIDGE_URL = "http://127.0.0.1:9100";
-const DEFAULT_CLAUDE_MODEL = "clawrouter/claude-opus-5-5-200k";
+const DEFAULT_CLAUDE_MODEL = "clawrouter/claude-opus-5-6-200k";
 const DEFAULT_CLAUDE_REVIEW_MAX_TOKENS = 16_384;
 const DEFAULT_CLAUDE_REVIEW_RETRY_MAX_TOKENS = 32_768;
 const CLAUDE_REVIEW_MAX_TOKENS_ENV = "CLAWSWEEPER_CLAUDE_REVIEW_MAX_TOKENS";
