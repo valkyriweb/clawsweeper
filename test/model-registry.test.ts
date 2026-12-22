@@ -28,7 +28,7 @@ test("unset registry resolves to production defaults", () => {
 test("defaults reflect the intended balance", () => {
   assert.deepEqual(DEFAULT_ACTION_CONFIG["sweep-review"], {
     provider: "pi",
-    model: "clawrouter/claude-opus-5-5-200k",
+    model: "clawrouter/claude-opus-5-6-200k",
     effort: "none",
   });
   assert.equal(DEFAULT_ACTION_CONFIG["commit-review"].model, "gpt-6-luna");

@@ -963,7 +963,7 @@ test("actionModel resolves registry override, then fallback, then default", () =
     assert.equal(actionModel("commit-review", "gpt-6-luna"), "gpt-6-luna");
     // No override, empty fallback -> built-in default.
     assert.equal(actionModel("commit-review", ""), "gpt-6-luna");
-    assert.equal(actionModel("sweep-review", ""), "clawrouter/claude-opus-5-5-200k");
+    assert.equal(actionModel("sweep-review", ""), "clawrouter/claude-opus-5-6-200k");
     // Registry override wins over the fallback.
     process.env.CLAWSWEEPER_MODELS = JSON.stringify({
       "commit-review": { model: "gpt-6.2-sol" },

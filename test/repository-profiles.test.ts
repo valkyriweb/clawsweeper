@@ -342,8 +342,8 @@ test("openclaw-claude profile uses pi for the narrow review canary", () => {
 test("review routing matches the live CLAWSWEEPER_MODELS models and current Claude pin", () => {
   assert.equal(reviewModelForProvider("codex"), "gpt-6-luna");
   assert.equal(reviewModelForProvider("pi"), "clawrouter/gpt-6-luna-200k");
-  assert.equal(reviewModelForProvider("claude-bridge"), "clawrouter/claude-opus-5-5-200k");
-  assert.equal(reviewModelForProvider("claude-code"), "clawrouter/claude-opus-5-5-200k");
+  assert.equal(reviewModelForProvider("claude-bridge"), "clawrouter/claude-opus-5-6-200k");
+  assert.equal(reviewModelForProvider("claude-code"), "clawrouter/claude-opus-5-6-200k");
 });
 
 test("review provider resolution keeps per-target config ahead of env override", () => {
