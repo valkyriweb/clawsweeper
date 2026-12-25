@@ -1,11 +1,3 @@
-import { createHash } from "node:crypto";
-
-// Raise the version when the id covers something new, so that older approvals are not reused.
-export const CODE_PATCH_ID_MARKER_PREFIX = "<!-- clawsweeper:v2 code_patch_id=";
-const CODE_PATCH_ID_MARKER_RE = /<!--\s*clawsweeper:v2\s+code_patch_id=([0-9a-f]{64})\s*-->/i;
-
-const DOC_ONLY_PATH_RE =
-  /(?:^|\/)(?:README|CHANGELOG|LICENSE)(?:\.[^/]+)?$|\.(?:md|mdx|txt|rst|adoc)$/i;
 const HYGIENE_DOC_FILE_RE = /\.(?:md|mdx|txt|json|ya?ml|toml|lock)$/i;
 const TEST_FILE_RE = /(?:^|\/)(?:test|tests|__tests__|spec|specs)\/|\.(?:test|spec)\.[^/]+$/i;
 const CLI_FILE_RE = /(?:^|\/)(?:cli|bin)\b/i;
@@ -15,16 +7,6 @@ const EMPTY_CATCH_RE = /\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}/;
 const STRAY_CONSOLE_LOG_RE = /\bconsole\.log\s*\(/;
 const SUPPRESSION_COMMENT_RE =
   /(?:@ts-ignore|@ts-nocheck|(?:eslint|oxlint)-disable(?:-next-line|-line)?)\s*(?:\*\/)?\s*$/;
-
-export interface CanonicalPatchIds {
-  patchId: string;
-  codePatchId: string;
-  codeFiles: string[];
-  docsFiles: string[];
-  docsOnly: boolean;
-  addedLines: number;
-  removedLines: number;
-}
 
 export interface HygieneFinding {
   code:
@@ -52,135 +34,11 @@ export interface HygieneScanResult {
   findings: HygieneFinding[];
 }
 
-export interface PriorCheckRun {
-  sha: string;
-  conclusion: string;
-  status: string;
-  summary: string;
-  text: string;
-  detailsUrl: string;
-}
-
-export interface PrPreflightDecision {
-  decision: "carry_forward_approved" | "full_review";
-  patchId: string;
-  codePatchId: string;
-  docsOnly: boolean;
-  codeFiles: string[];
-  docsFiles: string[];
-  carriedFromSha: string | null;
-  carriedFromUrl: string | null;
-  hygiene: HygieneScanResult;
-  promptContext: string;
-}
-
-interface ParsedFileDiff {
-  path: string;
-  isDocOnly: boolean;
-  normalizedLines: string[];
-  added: number;
-  removed: number;
-}
-
 interface HygieneFileStat {
   added: number;
   removed: number;
   isTest: boolean;
   isDoc: boolean;
-}
-
-function sha256Hex(text: string): string {
-  return createHash("sha256").update(text, "utf8").digest("hex");
-}
-
-export function formatPatchIdMarker(codePatchId: string): string {
-  const normalized = codePatchId.trim().toLowerCase();
-  if (!/^[0-9a-f]{64}$/.test(normalized)) {
-    throw new Error(`Invalid codePatchId: ${codePatchId}`);
-  }
-  return `${CODE_PATCH_ID_MARKER_PREFIX}${normalized} -->`;
-}
-
-export function extractPatchIdMarker(text: string): string | null {
-  const match = CODE_PATCH_ID_MARKER_RE.exec(text);
-  return match?.[1] ? match[1].toLowerCase() : null;
-}
-
-function parseFileDiffs(diffText: string): ParsedFileDiff[] {
-  const normalized = diffText.replace(/\r\n/g, "\n");
-  const files: ParsedFileDiff[] = [];
-  let current: ParsedFileDiff | null = null;
-
-  for (const line of normalized.split("\n")) {
-    if (line.startsWith("diff --git ")) {
-      if (current) files.push(current);
-      const pathMatch = /^diff --git a\/(.+?) b\/(.+)$/.exec(line);
-      const filePath = pathMatch?.[2] ?? line.slice("diff --git ".length).trim();
-      current = {
-        path: filePath,
-        isDocOnly: DOC_ONLY_PATH_RE.test(filePath),
-        normalizedLines: [`file:${filePath}`],
-        added: 0,
-        removed: 0,
-      };
-      continue;
-    }
-    if (!current) continue;
-    if (
-      line.startsWith("index ") ||
-      line.startsWith("--- ") ||
-      line.startsWith("+++ ") ||
-      line.startsWith("@@ ")
-    ) {
-      continue;
-    }
-    if (line.startsWith("+")) {
-      current.added += 1;
-      current.normalizedLines.push(line);
-    } else if (line.startsWith("-")) {
-      current.removed += 1;
-      current.normalizedLines.push(line);
-    } else if (line.startsWith("rename ") || line.startsWith("Binary files ")) {
-      current.normalizedLines.push(line);
-    }
-  }
-  if (current) files.push(current);
-
-  files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  return files;
-}
-
-export function computeCanonicalPatchIds(diffText: string): CanonicalPatchIds {
-  const files = parseFileDiffs(diffText);
-  const codeFiles: string[] = [];
-  const docsFiles: string[] = [];
-  const allBlocks: string[] = [];
-  let addedLines = 0;
-  let removedLines = 0;
-
-  for (const file of files) {
-    addedLines += file.added;
-    removedLines += file.removed;
-    const block = file.normalizedLines.join("\n");
-    allBlocks.push(block);
-    if (file.isDocOnly) {
-      docsFiles.push(file.path);
-    } else {
-      codeFiles.push(file.path);
-    }
-  }
-
-  return {
-    patchId: sha256Hex(allBlocks.join("\n---\n")),
-    // Nothing is normalized: a review is reused only when every changed file has the same content
-    // before and after, so line numbers and blob ids must match too.
-    codePatchId: sha256Hex(diffText),
-    codeFiles,
-    docsFiles,
-    docsOnly: files.length > 0 && codeFiles.length === 0,
-    addedLines,
-    removedLines,
-  };
 }
 
 function extractTrailingComment(line: string): string {
@@ -357,7 +215,7 @@ export function scanPrDiffHygiene(
   };
 }
 
-function formatHygienePromptContext(hygiene: HygieneScanResult): string {
+export function formatHygienePromptContext(hygiene: HygieneScanResult): string {
   if (hygiene.findings.length === 0) return "";
   const lines = [
     "Deterministic pre-review hygiene findings (0-LLM preflight — verify whether any are real issues):",
@@ -367,49 +225,4 @@ function formatHygienePromptContext(hygiene: HygieneScanResult): string {
     lines.push(`- [${finding.severity}] ${finding.code} at ${loc}: ${finding.message}`);
   }
   return lines.join("\n");
-}
-
-export function evaluatePrPreflight(
-  diffText: string,
-  priorChecks: PriorCheckRun[],
-  maxAddedLinesPerFile = 400,
-  maxTestToCodeRatio = 3.0,
-): PrPreflightDecision {
-  const patch = computeCanonicalPatchIds(diffText);
-  const hygiene = scanPrDiffHygiene(diffText, maxAddedLinesPerFile, maxTestToCodeRatio);
-
-  // Bytes that are not UTF-8 all become U+FFFD, so different diffs could look the same.
-  if (patch.codeFiles.length > 0 && !diffText.includes("\uFFFD")) {
-    for (const prior of priorChecks) {
-      if (prior.status !== "completed" || prior.conclusion !== "success") continue;
-      const priorPatchId = extractPatchIdMarker(prior.text);
-      if (priorPatchId && priorPatchId === patch.codePatchId) {
-        return {
-          decision: "carry_forward_approved",
-          patchId: patch.patchId,
-          codePatchId: patch.codePatchId,
-          docsOnly: patch.docsOnly,
-          codeFiles: patch.codeFiles,
-          docsFiles: patch.docsFiles,
-          carriedFromSha: prior.sha,
-          carriedFromUrl: prior.detailsUrl || null,
-          hygiene,
-          promptContext: "",
-        };
-      }
-    }
-  }
-
-  return {
-    decision: "full_review",
-    patchId: patch.patchId,
-    codePatchId: patch.codePatchId,
-    docsOnly: patch.docsOnly,
-    codeFiles: patch.codeFiles,
-    docsFiles: patch.docsFiles,
-    carriedFromSha: null,
-    carriedFromUrl: null,
-    hygiene,
-    promptContext: formatHygienePromptContext(hygiene),
-  };
 }

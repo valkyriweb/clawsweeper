@@ -1,7 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { runText } from "./command.js";
-import { formatPatchIdMarker } from "./pr-preflight.js";
 
 type CheckConclusion = "success" | "failure" | "neutral" | "timed_out" | "cancelled";
 
@@ -33,7 +32,6 @@ interface PublishCheckOptions {
   failClosed?: boolean;
   rerunHint?: string;
   detailsUrl?: string;
-  codePatchId?: string;
 }
 
 export interface CheckRunUpdate {
@@ -212,7 +210,6 @@ export function publishCheckFromReport(options: PublishCheckOptions): void {
     : checkConclusionForFrontMatter(frontMatter);
   const reportUrl = options.detailsUrl || commitReportUrl(options);
   const hint = conclusion === "failure" && options.rerunHint ? `\n\n${options.rerunHint}` : "";
-  const marker = options.codePatchId ? `\n${formatPatchIdMarker(options.codePatchId)}` : "";
   upsertCheckRun({
     targetRepo: options.targetRepo,
     sha: options.sha,
@@ -221,7 +218,7 @@ export function publishCheckFromReport(options: PublishCheckOptions): void {
     conclusion,
     title: reportTitle(frontMatter),
     summary: `${reportSummary(markdown, frontMatter)}${hint}`.slice(0, 6500),
-    text: `Report: ${reportUrl}${marker}`,
+    text: `Report: ${reportUrl}`,
     detailsUrl: reportUrl,
     payloadPath: join(
       dirname(options.reportPath),

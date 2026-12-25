@@ -46,7 +46,7 @@ import {
   canUseAutomergeFastRebase,
 } from "./automerge-shepherd.js";
 import { automergeOutcomeReviewedShaFromResult } from "./automerge-outcome.js";
-import { clawsweeperMarker, isCanonicalLandingNeedsHumanText } from "./comment-router-core.js";
+import { isCanonicalLandingNeedsHumanText } from "./comment-router-core.js";
 import { parsePullRequestUrl, pullRequestNumberFromUrl } from "./github-ref.js";
 import {
   clawsweeperGitUserEmail,
@@ -89,7 +89,7 @@ import {
 import { canTreatRebaseAsCompleteRepair } from "./fix-edit-policy.js";
 import { applyMechanicalChangelogFix } from "./mechanical-changelog.js";
 import { tryResolveMechanicalRebaseConflicts } from "./mechanical-rebase-conflicts.js";
-import { compactText } from "./text-utils.js";
+import { compactText, escapeRegExp } from "./text-utils.js";
 import {
   shouldCloseSupersededSourcePrs,
   shouldSeedReplacementBranchFromSource,
@@ -3937,9 +3937,13 @@ function maintainerApprovedNeedsHumanComment({ comments, headSha }: LooseRecord)
   return [...(comments ?? [])].reverse().find((comment: LooseRecord) => {
     if (!isTrustedStatusComment(comment)) return false;
     const body = String(comment.body ?? "");
-    const verdict = clawsweeperMarker(body, "verdict");
-    if (verdict?.action !== "needs-human") return false;
-    if (verdict.attrs.sha?.toLowerCase() !== String(headSha).toLowerCase()) return false;
+    if (
+      !new RegExp(
+        `clawsweeper-verdict:needs-human[^>]*\\bsha=${escapeRegExp(String(headSha))}\\b`,
+        "i",
+      ).test(body)
+    )
+      return false;
     return isCanonicalLandingNeedsHumanText(body);
   });
 }

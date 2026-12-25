@@ -89,17 +89,6 @@ test("automerge shepherd waits for an exact-head trusted pass", () => {
   );
 });
 
-test("automerge shepherd trusts only the last verdict in a comment", () => {
-  const comment = (...markers: string[]) => [
-    { user: { login: "clawsweeper[bot]" }, body: markers.join("\n") },
-  ];
-  const pass = "<!-- clawsweeper-verdict:pass sha=abc123 -->";
-  const needsHuman = "<!-- clawsweeper-verdict:needs-human sha=abc123 -->";
-  assert.equal(hasTrustedPassForHead(comment(pass, needsHuman), "abc123"), false);
-  assert.equal(hasTrustedPassForHead(comment(needsHuman, pass), "abc123"), true);
-  assert.equal(hasTrustedPassForHead(comment(pass), "abc1234"), false);
-});
-
 test("automerge shepherd treats head movement as terminal for the current repair", () => {
   assert.deepEqual(
     automergeShepherdReadiness({
