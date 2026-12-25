@@ -52,6 +52,8 @@ test("inline patch includes the full diff and base versions of modified files", 
     );
     assert.doesNotMatch(result.markdown, /### Base file "NEW\.md"/);
     assert.match(result.markdown, /do not run commands/);
+    // review-commit.md says "inconclusive" when checks cannot run, which is every inline review.
+    assert.match(result.markdown, /It is not a reason for `result: inconclusive`/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
