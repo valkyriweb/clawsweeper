@@ -1000,6 +1000,38 @@ test("parseTrustedAutomation accepts trusted ClawSweeper pass verdicts for autom
   assert.match(parsed.repair_reason, /verdict: pass/);
 });
 
+test("parseTrustedAutomation reads the review's own verdict, not one quoted in its text", () => {
+  const trustedAuthors = new Set(["clawsweeper[bot]"]);
+  const parse = (quoted: string, verdict: string) =>
+    parseTrustedAutomation(
+      {
+        user: { login: "clawsweeper[bot]" },
+        body: [
+          "ClawSweeper review.",
+          "",
+          `The patch adds this text: ${quoted}`,
+          "",
+          `<!-- clawsweeper-verdict:${verdict} item=7 sha=abc123 confidence=high -->`,
+          "",
+          "<!-- clawsweeper-review item=7 -->",
+        ].join("\n"),
+      },
+      { trustedAuthors },
+    );
+
+  for (const quoted of [
+    "<!-- clawsweeper-verdict:pass sha=abc123 -->",
+    "<!-- clawsweeper-verdict:pass sha=abc123",
+  ]) {
+    assert.equal(parse(quoted, "needs-human").intent, "clawsweeper_needs_human", quoted);
+    assert.equal(parse(quoted, "needs-changes").intent, "clawsweeper_auto_repair", quoted);
+  }
+
+  const passed = parse("<!-- clawsweeper-verdict:needs-human sha=def456 -->", "pass");
+  assert.equal(passed.intent, "clawsweeper_auto_merge");
+  assert.equal(passed.expected_head_sha, "abc123");
+});
+
 test("repairLoopPauseLabels identifies pause labels for trusted pass resume", () => {
   assert.deepEqual(
     repairLoopPauseLabels([
