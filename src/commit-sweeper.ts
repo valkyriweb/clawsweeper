@@ -662,7 +662,15 @@ function preflightCommand(args: Args): void {
   const priorChecksJson = argString(args, "prior_checks_json", "");
   const diffText = runText(
     "git",
-    ["diff", "--no-color", "--no-ext-diff", "--full-index", `${baseSha}..${headSha}`],
+    [
+      "diff",
+      "--no-color",
+      "--no-ext-diff",
+      "--no-textconv",
+      "--ignore-submodules=none",
+      "--full-index",
+      `${baseSha}..${headSha}`,
+    ],
     {
       cwd: targetDir,
       maxBuffer: 16 * 1024 * 1024,

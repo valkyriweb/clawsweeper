@@ -1835,7 +1835,7 @@ function trustedHumanReview({ author, reason, marker = null }: LooseRecord) {
   };
 }
 
-function clawsweeperMarker(body: string, kind: string) {
+export function clawsweeperMarker(body: string, kind: string) {
   // The review's own markers follow its text, so an earlier one is only a quote.
   const marker = [
     ...String(body ?? "").matchAll(

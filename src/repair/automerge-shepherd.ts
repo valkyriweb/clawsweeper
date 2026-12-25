@@ -1,3 +1,4 @@
+import { clawsweeperMarker } from "./comment-router-core.js";
 import type { JsonValue, LooseRecord } from "./json-types.js";
 
 const DEFAULT_WAIT_MS = 10 * 60 * 1000;
@@ -65,17 +66,17 @@ export function automergeShepherdReadiness({
 }
 
 export function hasTrustedPassForHead(comments: JsonValue[], headSha: string) {
-  const escaped = headSha.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pass = new RegExp(
-    `clawsweeper-verdict:(?:pass|approved|no-changes)[^>]*\\bsha=${escaped}\\b`,
-    "i",
-  );
   return comments.some((comment: JsonValue) => {
     const author = String(comment?.user?.login ?? "").toLowerCase();
     if (!["clawsweeper", "clawsweeper[bot]", "openclaw-clawsweeper[bot]"].includes(author)) {
       return false;
     }
-    return pass.test(String(comment?.body ?? ""));
+    const verdict = clawsweeperMarker(String(comment?.body ?? ""), "verdict");
+    return (
+      verdict !== null &&
+      ["pass", "approved", "no-changes"].includes(verdict.action) &&
+      verdict.attrs.sha?.toLowerCase() === headSha.toLowerCase()
+    );
   });
 }
 

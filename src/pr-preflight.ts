@@ -150,19 +150,6 @@ function parseFileDiffs(diffText: string): ParsedFileDiff[] {
   return files;
 }
 
-// The complete diff without what a clean rebase changes: line numbers, and the blob ids of text
-// files. A binary file has no content in the diff, so its blob ids stay.
-function rebaseStableDiff(diffText: string): string {
-  const lines = diffText.split("\n");
-  return lines
-    .map((line, i) =>
-      lines[i + 1]?.startsWith("Binary files ")
-        ? line
-        : line.replace(/^index \S+/, "index").replace(/^@@ -\S+ \+\S+ @@/, "@@"),
-    )
-    .join("\n");
-}
-
 export function computeCanonicalPatchIds(diffText: string): CanonicalPatchIds {
   const files = parseFileDiffs(diffText);
   const codeFiles: string[] = [];
@@ -185,7 +172,9 @@ export function computeCanonicalPatchIds(diffText: string): CanonicalPatchIds {
 
   return {
     patchId: sha256Hex(allBlocks.join("\n---\n")),
-    codePatchId: sha256Hex(rebaseStableDiff(diffText)),
+    // Nothing is normalized: a review is reused only when every changed file has the same content
+    // before and after, so line numbers and blob ids must match too.
+    codePatchId: sha256Hex(diffText),
     codeFiles,
     docsFiles,
     docsOnly: files.length > 0 && codeFiles.length === 0,

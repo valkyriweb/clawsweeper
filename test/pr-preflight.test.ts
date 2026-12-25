@@ -60,10 +60,11 @@ const SLOPPY_DIFF = [
   '+const literal = "/* oxlint-disable */";',
 ].join("\n");
 
-test("computeCanonicalPatchIds stays invariant across clean rebases only", () => {
+test("computeCanonicalPatchIds changes whenever the diff changes", () => {
   const first = computeCanonicalPatchIds(BASE_DIFF);
   const second = computeCanonicalPatchIds(REBASED_PLUS_DOCS_DIFF);
-  assert.equal(first.codePatchId, computeCanonicalPatchIds(REBASED_DIFF).codePatchId);
+  assert.equal(first.codePatchId, computeCanonicalPatchIds(BASE_DIFF).codePatchId);
+  assert.notEqual(first.codePatchId, computeCanonicalPatchIds(REBASED_DIFF).codePatchId);
   assert.notEqual(first.codePatchId, second.codePatchId);
   assert.notEqual(first.patchId, second.patchId);
   assert.deepEqual(second.codeFiles, ["src/math.ts"]);
@@ -112,7 +113,7 @@ test("scanPrDiffHygiene warns on oversized non-test file churn and test bloat ra
 
 test("evaluatePrPreflight carries forward approved reviews on matching codePatchId", () => {
   const priorId = computeCanonicalPatchIds(BASE_DIFF).codePatchId;
-  const decision = evaluatePrPreflight(REBASED_DIFF, [
+  const decision = evaluatePrPreflight(BASE_DIFF, [
     {
       sha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       status: "completed",
@@ -170,6 +171,16 @@ for (const [change, approved, head] of [
     "the same line moved to another function",
     SCRIPT_DIFF,
     SCRIPT_DIFF.replace("@@ setup", "@@ cleanup"),
+  ],
+  [
+    "the same line moved to an identical block elsewhere in the file",
+    SCRIPT_DIFF,
+    SCRIPT_DIFF.replace("@@ -1,2 +1,3 @@", "@@ -41,2 +41,3 @@"),
+  ],
+  [
+    "the file changed outside the visible lines",
+    SCRIPT_DIFF,
+    SCRIPT_DIFF.replace("2222222", "3333333"),
   ],
   [
     "a package was added to requirements.txt",
