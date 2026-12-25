@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -107,6 +107,43 @@ test("preflight keeps the target's source out of its public log", () => {
     );
     assert.equal(log, "Hygiene findings: 1\n");
     assert.match(readFileSync(promptOut, "utf8"), /private-name\.ts/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("preflight keeps the target's source out of its public log when the diff is too large", () => {
+  const dir = mkdtempSync(join(tmpdir(), "preflight-overflow-"));
+  try {
+    const git = (...args: string[]) =>
+      execFileSync(
+        "git",
+        ["-c", "user.name=t", "-c", "user.email=t@example.test", "-C", dir, ...args],
+        { encoding: "utf8" },
+      ).trim();
+    git("init", "-q");
+    git("commit", "-q", "--no-verify", "--allow-empty", "-m", "base");
+    const base = git("rev-parse", "HEAD");
+    writeFileSync(join(dir, "private-name.ts"), "secret-target-line\n".repeat(1_000_000));
+    git("add", "private-name.ts");
+    git("commit", "-q", "--no-verify", "-m", "head");
+    const result = spawnSync(
+      process.execPath,
+      [
+        "dist/commit-sweeper.js",
+        "preflight",
+        "--target-dir",
+        dir,
+        "--base-sha",
+        base,
+        "--head-sha",
+        git("rev-parse", "HEAD"),
+      ],
+      { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /Could not read the PR diff \(ENOBUFS\)/);
+    assert.doesNotMatch(result.stdout + result.stderr, /secret-target-line|private-name/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

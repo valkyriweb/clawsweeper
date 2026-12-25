@@ -553,22 +553,30 @@ function preflightCommand(args: Args): void {
   const targetDir = resolve(argString(args, "target_dir", "."));
   const baseSha = assertSha(argString(args, "base_sha", ""), "base_sha");
   const headSha = assertSha(argString(args, "head_sha", ""), "head_sha");
-  const diffText = runText(
-    "git",
-    [
-      "diff",
-      "--no-color",
-      "--no-ext-diff",
-      "--no-textconv",
-      "--ignore-submodules=none",
-      `${baseSha}..${headSha}`,
-    ],
-    {
-      cwd: targetDir,
-      maxBuffer: 16 * 1024 * 1024,
-      trim: "none",
-    },
-  );
+  let diffText: string;
+  try {
+    diffText = runText(
+      "git",
+      [
+        "diff",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--ignore-submodules=none",
+        `${baseSha}..${headSha}`,
+      ],
+      {
+        cwd: targetDir,
+        maxBuffer: 16 * 1024 * 1024,
+        trim: "none",
+      },
+    );
+  } catch (error) {
+    // The original error carries the captured diff, and Node prints it when
+    // uncaught. Report only its code or exit status: Actions logs are public.
+    const { code, status } = error as { code?: string; status?: number | null };
+    throw new Error(`Could not read the PR diff (${code ?? `git exit ${status ?? "unknown"}`})`);
+  }
   const hygiene = scanPrDiffHygiene(diffText);
   const promptOut = argString(args, "prompt_out", "");
   if (promptOut) {
