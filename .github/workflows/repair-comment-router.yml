@@ -90,7 +90,7 @@ env:
   # The runner supplies GITHUB_EVENT_PATH at execution time, not in workflow-level context.
   CLAWSWEEPER_LIFECYCLE_DISPATCH: ${{ github.event.action == 'clawsweeper_review_lifecycle' && 'true' || 'false' }}
   CLAWROUTER_BASE_URL: ${{ vars.CLAWROUTER_BASE_URL || 'https://clawrouter.lue-kube.bermont.digital/v1' }}
-  CLAWSWEEPER_LIFECYCLE_FALLBACK_MODEL: ${{ vars.CLAWSWEEPER_LIFECYCLE_FALLBACK_MODEL || 'clawrouter/claude-sonnet-5-5-200k' }}
+  CLAWSWEEPER_LIFECYCLE_FALLBACK_MODEL: ${{ vars.CLAWSWEEPER_LIFECYCLE_FALLBACK_MODEL || 'clawrouter/claude-sonnet-5-6-200k' }}
 
 concurrency:
   # Preflight must not replace a pending production router run in its concurrency group.

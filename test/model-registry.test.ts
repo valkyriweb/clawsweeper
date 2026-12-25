@@ -51,12 +51,12 @@ test("partial overrides merge field-by-field over defaults", () => {
 test("full override replaces every field", () => {
   const registry = parseModelRegistry(
     JSON.stringify({
-      "sweep-review": { provider: "pi", model: "clawrouter/claude-sonnet-5-5-200k", effort: "low" },
+      "sweep-review": { provider: "pi", model: "clawrouter/claude-sonnet-5-6-200k", effort: "low" },
     }),
   );
   assert.deepEqual(resolveActionConfig("sweep-review", registry), {
     provider: "pi",
-    model: "clawrouter/claude-sonnet-5-5-200k",
+    model: "clawrouter/claude-sonnet-5-6-200k",
     effort: "low",
   });
 });
@@ -94,10 +94,10 @@ test("current GPT-6.x routes validate for their actual harness", () => {
 
 test("current Claude and xAI successor routes validate across allowed providers", () => {
   for (const model of [
-    "clawrouter/claude-opus-5-5",
-    "clawrouter/claude-opus-5-5-200k",
-    "clawrouter/claude-sonnet-5-5",
-    "clawrouter/claude-sonnet-5-5-200k",
+    "clawrouter/claude-opus-5-6",
+    "clawrouter/claude-opus-5-6-200k",
+    "clawrouter/claude-sonnet-5-6",
+    "clawrouter/claude-sonnet-5-6-200k",
     "clawrouter/claude-fable-5-2-200k",
     "clawrouter/claude-haiku-5-5-100k",
   ]) {
@@ -130,6 +130,18 @@ test("retired models are rejected from the registry allow-list", () => {
     ["pi", "clawrouter/claude-haiku-4-5"],
     ["pi", "clawrouter/claude-opus-5-200k"],
     ["pi", "clawrouter/claude-sonnet-5-200k"],
+    ["pi", "clawrouter/claude-opus-5-5"],
+    ["pi", "clawrouter/claude-opus-5-5-200k"],
+    ["pi", "clawrouter/claude-sonnet-5-5"],
+    ["pi", "clawrouter/claude-sonnet-5-5-200k"],
+    ["claude-bridge", "clawrouter/claude-opus-5-5"],
+    ["claude-bridge", "clawrouter/claude-opus-5-5-200k"],
+    ["claude-bridge", "clawrouter/claude-sonnet-5-5"],
+    ["claude-bridge", "clawrouter/claude-sonnet-5-5-200k"],
+    ["claude-code", "clawrouter/claude-opus-5-5"],
+    ["claude-code", "clawrouter/claude-opus-5-5-200k"],
+    ["claude-code", "clawrouter/claude-sonnet-5-5"],
+    ["claude-code", "clawrouter/claude-sonnet-5-5-200k"],
     ["pi", "clawrouter/claude-fable-5-1-200k"],
     ["pi", "clawrouter/xai/grok-4.6"],
     ["pi", "clawrouter/gpt-6-astra-200k"],
@@ -229,7 +241,7 @@ test("applyRegistrySet validates the merged entry as a whole", () => {
 test("serializeRegistry emits canonical action order and field order", () => {
   const json = serializeRegistry({
     "issue-implementation": { effort: "high" },
-    "sweep-review": { effort: "none", model: "clawrouter/claude-opus-5-5-200k", provider: "pi" },
+    "sweep-review": { effort: "none", model: "clawrouter/claude-opus-5-6-200k", provider: "pi" },
   });
   const keys = Object.keys(JSON.parse(json));
   assert.deepEqual(keys, ["sweep-review", "issue-implementation"]);
@@ -240,7 +252,7 @@ test("catalog lists current codex + anthropic models and flags effort support", 
   const rows = modelCatalogRows();
   const luna = rows.find((row) => row.model === "gpt-6-luna");
   const opus = rows.find(
-    (row) => row.provider === "pi" && row.model === "clawrouter/claude-opus-5-5-200k",
+    (row) => row.provider === "pi" && row.model === "clawrouter/claude-opus-5-6-200k",
   );
   const astra63 = rows.find(
     (row) => row.provider === "codex" && row.model === "gpt-6.3-astra-200k",
@@ -285,7 +297,7 @@ test("commit-review rejects claude-bridge (narrowed ACTION_PROVIDERS)", () => {
     () =>
       applyRegistrySet(undefined, "commit-review", {
         provider: "claude-bridge",
-        model: "clawrouter/claude-opus-5-5-200k",
+        model: "clawrouter/claude-opus-5-6-200k",
       }),
     /does not support provider "claude-bridge"/,
   );
@@ -300,8 +312,8 @@ test("provider-only entry over an empty slot is rejected when the default model 
   // provider + a valid model for that provider is accepted.
   const { resolved } = applyRegistrySet(undefined, "commit-review", {
     provider: "pi",
-    model: "clawrouter/claude-opus-5-5-200k",
+    model: "clawrouter/claude-opus-5-6-200k",
   });
   assert.equal(resolved.provider, "pi");
-  assert.equal(resolved.model, "clawrouter/claude-opus-5-5-200k");
+  assert.equal(resolved.model, "clawrouter/claude-opus-5-6-200k");
 });
