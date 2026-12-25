@@ -52,6 +52,9 @@ test("inline patch includes the full diff and base versions of modified files", 
     );
     assert.doesNotMatch(result.markdown, /### Base file "NEW\.md"/);
     assert.match(result.markdown, /do not run commands/);
+    // Nothing here checks that the target repository has CI or that its tests ran.
+    assert.doesNotMatch(result.markdown, /CI runs the tests/);
+    assert.match(result.markdown, /Record under Limitations that no tests were run in this review/);
     // review-commit.md says "inconclusive" when checks cannot run, which is every inline review.
     assert.match(result.markdown, /It is not a reason for `result: inconclusive`/);
   } finally {
