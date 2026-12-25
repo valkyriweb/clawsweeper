@@ -20,7 +20,7 @@ const BASE_DIFF = [
   " }",
 ].join("\n");
 
-const REBASED_PLUS_DOCS_DIFF = [
+const REBASED_DIFF = [
   "diff --git a/src/math.ts b/src/math.ts",
   "index 8888888..9999999 100644",
   "--- a/src/math.ts",
@@ -30,6 +30,10 @@ const REBASED_PLUS_DOCS_DIFF = [
   "+  // @ts-ignore -- intentional overload bridge",
   "   return a + b;",
   " }",
+].join("\n");
+
+const REBASED_PLUS_DOCS_DIFF = [
+  REBASED_DIFF,
   "diff --git a/README.md b/README.md",
   "index 3333333..4444444 100644",
   "--- a/README.md",
@@ -56,10 +60,11 @@ const SLOPPY_DIFF = [
   '+const literal = "/* oxlint-disable */";',
 ].join("\n");
 
-test("computeCanonicalPatchIds stays invariant across clean rebases and docs-only edits", () => {
+test("computeCanonicalPatchIds stays invariant across clean rebases only", () => {
   const first = computeCanonicalPatchIds(BASE_DIFF);
   const second = computeCanonicalPatchIds(REBASED_PLUS_DOCS_DIFF);
-  assert.equal(first.codePatchId, second.codePatchId);
+  assert.equal(first.codePatchId, computeCanonicalPatchIds(REBASED_DIFF).codePatchId);
+  assert.notEqual(first.codePatchId, second.codePatchId);
   assert.notEqual(first.patchId, second.patchId);
   assert.deepEqual(second.codeFiles, ["src/math.ts"]);
   assert.deepEqual(second.docsFiles, ["README.md"]);
@@ -107,7 +112,7 @@ test("scanPrDiffHygiene warns on oversized non-test file churn and test bloat ra
 
 test("evaluatePrPreflight carries forward approved reviews on matching codePatchId", () => {
   const priorId = computeCanonicalPatchIds(BASE_DIFF).codePatchId;
-  const decision = evaluatePrPreflight(REBASED_PLUS_DOCS_DIFF, [
+  const decision = evaluatePrPreflight(REBASED_DIFF, [
     {
       sha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       status: "completed",
@@ -129,6 +134,94 @@ test("evaluatePrPreflight carries forward approved reviews on matching codePatch
   assert.equal(decision.carriedFromSha, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
   assert.equal(decision.carriedFromUrl, "https://github.com/valkyriweb/clawsweeper/actions/runs/2");
   assert.equal(decision.promptContext, "");
+});
+
+function decisionAfterApproval(approvedDiff: string, headDiff: string) {
+  return evaluatePrPreflight(headDiff, [
+    {
+      sha: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      status: "completed",
+      conclusion: "success",
+      summary: "",
+      text: formatPatchIdMarker(computeCanonicalPatchIds(approvedDiff).codePatchId),
+      detailsUrl: "",
+    },
+  ]).decision;
+}
+
+const SCRIPT_DIFF = [
+  "diff --git a/run.sh b/run.sh",
+  "index 1111111..2222222 100644",
+  "--- a/run.sh",
+  "+++ b/run.sh",
+  "@@ -1,2 +1,3 @@ setup",
+  " #!/bin/sh",
+  "+echo ready",
+  " -- keep",
+].join("\n");
+const BINARY_DIFF = [
+  "diff --git a/tool.wasm b/tool.wasm",
+  "index 1111111..2222222 100644",
+  "Binary files a/tool.wasm and b/tool.wasm differ",
+].join("\n");
+
+for (const [change, approved, head] of [
+  [
+    "the same line moved to another function",
+    SCRIPT_DIFF,
+    SCRIPT_DIFF.replace("@@ setup", "@@ cleanup"),
+  ],
+  [
+    "a package was added to requirements.txt",
+    SCRIPT_DIFF,
+    `${SCRIPT_DIFF}\ndiff --git a/requirements.txt b/requirements.txt\n@@ -0,0 +1 @@\n+example==1.0`,
+  ],
+  [
+    "a script became executable",
+    SCRIPT_DIFF,
+    SCRIPT_DIFF.replace(
+      "index 1111111..2222222 100644",
+      "old mode 100644\nnew mode 100755\nindex 1111111..2222222",
+    ),
+  ],
+  [
+    "a line that starts with two dashes was removed",
+    SCRIPT_DIFF,
+    SCRIPT_DIFF.replace(" -- keep", "--- keep"),
+  ],
+  ["a line ending changed", SCRIPT_DIFF, SCRIPT_DIFF.replace("ready", "ready\r")],
+  ["a binary file changed", BINARY_DIFF, BINARY_DIFF.replace("2222222", "3333333")],
+  ["README.md changed", BASE_DIFF, REBASED_PLUS_DOCS_DIFF],
+] as const) {
+  test(`evaluatePrPreflight requires full review when ${change}`, () => {
+    assert.equal(decisionAfterApproval(approved, approved), "carry_forward_approved");
+    assert.equal(decisionAfterApproval(approved, head), "full_review");
+  });
+}
+
+test("evaluatePrPreflight requires full review when the diff is not valid UTF-8", () => {
+  const diff = SCRIPT_DIFF.replace("ready", "\uFFFD");
+  assert.equal(decisionAfterApproval(diff, diff), "full_review");
+});
+
+test("evaluatePrPreflight reads approvals only from the check text", () => {
+  const { codePatchId } = computeCanonicalPatchIds(SCRIPT_DIFF);
+  const marker = (version: string, id: string) =>
+    `<!-- clawsweeper:${version} code_patch_id=${id} -->`;
+  const decide = (text: string, summary: string) =>
+    evaluatePrPreflight(SCRIPT_DIFF, [
+      {
+        sha: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        status: "completed",
+        conclusion: "success",
+        summary,
+        text,
+        detailsUrl: "",
+      },
+    ]).decision;
+  assert.equal(decide(formatPatchIdMarker(codePatchId), ""), "carry_forward_approved");
+  assert.equal(decide(marker("v1", codePatchId), marker("v2", codePatchId)), "full_review");
+  assert.equal(decide("", marker("v2", codePatchId)), "full_review");
 });
 
 test("evaluatePrPreflight requires full review when code changed and includes hygiene context", () => {

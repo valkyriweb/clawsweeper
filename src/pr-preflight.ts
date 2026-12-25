@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 
-export const CODE_PATCH_ID_MARKER_PREFIX = "<!-- clawsweeper:v1 code_patch_id=";
-const CODE_PATCH_ID_MARKER_RE = /<!--\s*clawsweeper:v1\s+code_patch_id=([0-9a-f]{64})\s*-->/i;
+// Raise the version when the id covers something new, so that older approvals are not reused.
+export const CODE_PATCH_ID_MARKER_PREFIX = "<!-- clawsweeper:v2 code_patch_id=";
+const CODE_PATCH_ID_MARKER_RE = /<!--\s*clawsweeper:v2\s+code_patch_id=([0-9a-f]{64})\s*-->/i;
 
 const DOC_ONLY_PATH_RE =
   /(?:^|\/)(?:README|CHANGELOG|LICENSE)(?:\.[^/]+)?$|\.(?:md|mdx|txt|rst|adoc)$/i;
@@ -149,12 +150,24 @@ function parseFileDiffs(diffText: string): ParsedFileDiff[] {
   return files;
 }
 
+// The complete diff without what a clean rebase changes: line numbers, and the blob ids of text
+// files. A binary file has no content in the diff, so its blob ids stay.
+function rebaseStableDiff(diffText: string): string {
+  const lines = diffText.split("\n");
+  return lines
+    .map((line, i) =>
+      lines[i + 1]?.startsWith("Binary files ")
+        ? line
+        : line.replace(/^index \S+/, "index").replace(/^@@ -\S+ \+\S+ @@/, "@@"),
+    )
+    .join("\n");
+}
+
 export function computeCanonicalPatchIds(diffText: string): CanonicalPatchIds {
   const files = parseFileDiffs(diffText);
   const codeFiles: string[] = [];
   const docsFiles: string[] = [];
   const allBlocks: string[] = [];
-  const codeBlocks: string[] = [];
   let addedLines = 0;
   let removedLines = 0;
 
@@ -167,13 +180,12 @@ export function computeCanonicalPatchIds(diffText: string): CanonicalPatchIds {
       docsFiles.push(file.path);
     } else {
       codeFiles.push(file.path);
-      codeBlocks.push(block);
     }
   }
 
   return {
     patchId: sha256Hex(allBlocks.join("\n---\n")),
-    codePatchId: sha256Hex(codeBlocks.join("\n---\n")),
+    codePatchId: sha256Hex(rebaseStableDiff(diffText)),
     codeFiles,
     docsFiles,
     docsOnly: files.length > 0 && codeFiles.length === 0,
@@ -377,10 +389,11 @@ export function evaluatePrPreflight(
   const patch = computeCanonicalPatchIds(diffText);
   const hygiene = scanPrDiffHygiene(diffText, maxAddedLinesPerFile, maxTestToCodeRatio);
 
-  if (patch.codeFiles.length > 0) {
+  // Bytes that are not UTF-8 all become U+FFFD, so different diffs could look the same.
+  if (patch.codeFiles.length > 0 && !diffText.includes("\uFFFD")) {
     for (const prior of priorChecks) {
       if (prior.status !== "completed" || prior.conclusion !== "success") continue;
-      const priorPatchId = extractPatchIdMarker(prior.text) ?? extractPatchIdMarker(prior.summary);
+      const priorPatchId = extractPatchIdMarker(prior.text);
       if (priorPatchId && priorPatchId === patch.codePatchId) {
         return {
           decision: "carry_forward_approved",
