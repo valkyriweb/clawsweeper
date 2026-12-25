@@ -124,13 +124,24 @@ function reportTitle(frontMatter: CommitReviewFrontMatter): string {
   return "Commit review inconclusive";
 }
 
-function reportSummary(markdown: string, frontMatter: CommitReviewFrontMatter): string {
-  const { body } = splitFrontMatter(markdown);
-  const summary = body
-    .replace(/^# .+$/m, "")
-    .trim()
-    .slice(0, 6000);
-  return summary || reportTitle(frontMatter);
+const SUMMARY_BODY_CHARS = 6000;
+// GitHub's limit for output.text is 65,535 characters; counting bytes is safe either way.
+const CHECK_TEXT_MAX_BYTES = 65_000;
+
+function reportBody(markdown: string): string {
+  return splitFrontMatter(markdown)
+    .body.replace(/^# .+$/m, "")
+    .trim();
+}
+
+/** The part of the review that does not fit the summary, cut to `maxBytes`. */
+function reportOverflow(rest: string, maxBytes: number): string {
+  // Review text must not be able to add a trusted (HTML comment) marker.
+  const overflow = Buffer.from(rest.replaceAll("<!--", "&lt;!--"));
+  if (overflow.length <= maxBytes) return overflow.toString("utf8");
+  const notice = "\n\n_Review cut here: it is longer than GitHub allows on a check run._";
+  const kept = overflow.subarray(0, maxBytes - Buffer.byteLength(notice)).toString("utf8");
+  return `${kept.replace(/\uFFFD+$/, "")}${notice}`;
 }
 
 function checkRunsForCommit(targetRepo: string, sha: string, name: string): { id?: number }[] {
@@ -213,6 +224,19 @@ export function publishCheckFromReport(options: PublishCheckOptions): void {
   const reportUrl = options.detailsUrl || commitReportUrl(options);
   const hint = conclusion === "failure" && options.rerunHint ? `\n\n${options.rerunHint}` : "";
   const marker = options.codePatchId ? `\n${formatPatchIdMarker(options.codePatchId)}` : "";
+  const body = reportBody(markdown);
+  // Do not split a surrogate pair: an unpaired half is lost in the published text.
+  const splitAt = body.slice(0, SUMMARY_BODY_CHARS).replace(/[\uD800-\uDBFF]$/, "").length;
+  const summary = body.slice(0, splitAt) || reportTitle(frontMatter);
+  // An ordinary commit check links to its full stored report. A PR check has no
+  // other copy of the review, so the rest goes in the check text.
+  const continues = Boolean(options.failClosed) && body.length > splitAt;
+  const more = continues ? "\n\n_The review continues in the details below._" : "";
+  // The patch marker comes before any review text: the first marker is the one read back.
+  const head = `Report: ${reportUrl}${marker}`;
+  const overflow = continues
+    ? `\n\n${reportOverflow(body.slice(splitAt), CHECK_TEXT_MAX_BYTES - Buffer.byteLength(head))}`
+    : "";
   upsertCheckRun({
     targetRepo: options.targetRepo,
     sha: options.sha,
@@ -220,8 +244,8 @@ export function publishCheckFromReport(options: PublishCheckOptions): void {
     status: "completed",
     conclusion,
     title: reportTitle(frontMatter),
-    summary: `${reportSummary(markdown, frontMatter)}${hint}`.slice(0, 6500),
-    text: `Report: ${reportUrl}${marker}`,
+    summary: `${summary}${more}${hint}`.slice(0, 6500),
+    text: `${head}${overflow}`,
     detailsUrl: reportUrl,
     payloadPath: join(
       dirname(options.reportPath),
