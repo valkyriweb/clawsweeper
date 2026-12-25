@@ -1619,7 +1619,7 @@ jobs:
             fi
             sleep "$((attempt * 10))"
           done
-          echo "::warning::Unable to dispatch the next sweep after three attempts; the scheduled backstop will pick it up."
+          echo "::warning::Unable to dispatch the next sweep after three attempts. Scheduled sweeps are paused; restart it by hand."
 
   recover-review-failures:
     name: Recover failed review shards

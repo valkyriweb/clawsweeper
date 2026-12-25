@@ -474,9 +474,8 @@ reach the configured close limit.
 ## Continuation and Recovery
 
 When a normal or hot review run fills its planned capacity, the publish job
-dispatches another `sweep.yml` run with the same lane inputs. The 5-minute
-normal schedule is still the safety net if continuation dispatch fails or GitHub
-delays it.
+dispatches another `sweep.yml` run with the same lane inputs. Scheduled sweeps
+are paused, so if that dispatch fails, the sweep needs a manual restart.
 
 If review shards fail, the recovery job reads failed shard artifacts or failed
 job names, extracts their planned item numbers from the original matrix, and
