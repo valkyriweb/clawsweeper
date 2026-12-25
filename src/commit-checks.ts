@@ -1,7 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { runText } from "./command.js";
-import { formatPatchIdMarker } from "./pr-preflight.js";
 
 type CheckConclusion = "success" | "failure" | "neutral" | "timed_out" | "cancelled";
 
@@ -33,7 +32,6 @@ interface PublishCheckOptions {
   failClosed?: boolean;
   rerunHint?: string;
   detailsUrl?: string;
-  codePatchId?: string;
 }
 
 export interface CheckRunUpdate {
@@ -223,7 +221,6 @@ export function publishCheckFromReport(options: PublishCheckOptions): void {
     : checkConclusionForFrontMatter(frontMatter);
   const reportUrl = options.detailsUrl || commitReportUrl(options);
   const hint = conclusion === "failure" && options.rerunHint ? `\n\n${options.rerunHint}` : "";
-  const marker = options.codePatchId ? `\n${formatPatchIdMarker(options.codePatchId)}` : "";
   const body = reportBody(markdown);
   // Do not split a surrogate pair: an unpaired half is lost in the published text.
   const splitAt = body.slice(0, SUMMARY_BODY_CHARS).replace(/[\uD800-\uDBFF]$/, "").length;
@@ -232,8 +229,7 @@ export function publishCheckFromReport(options: PublishCheckOptions): void {
   // other copy of the review, so the rest goes in the check text.
   const continues = Boolean(options.failClosed) && body.length > splitAt;
   const more = continues ? "\n\n_The review continues in the details below._" : "";
-  // The patch marker comes before any review text: the first marker is the one read back.
-  const head = `Report: ${reportUrl}${marker}`;
+  const head = `Report: ${reportUrl}`;
   const overflow = continues
     ? `\n\n${reportOverflow(body.slice(splitAt), CHECK_TEXT_MAX_BYTES - Buffer.byteLength(head))}`
     : "";

@@ -5,13 +5,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { publishCheckFromReport } from "../dist/commit-checks.js";
-import { extractPatchIdMarker } from "../dist/pr-preflight.js";
-
-const PATCH_ID = "a".repeat(64);
 
 function publishedOutput(
   body: string,
-  options: { failClosed?: boolean; codePatchId?: string } = { failClosed: true },
+  options: { failClosed?: boolean } = { failClosed: true },
 ): { summary: string; text: string } {
   const dir = mkdtempSync(join(tmpdir(), "check-output-"));
   const previous = { bin: process.env.GH_BIN, args: process.env.GH_BIN_ARGS };
@@ -41,17 +38,11 @@ function publishedOutput(
   }
 }
 
-test("a long PR review continues in the check text, after the patch marker", () => {
-  const body = `${"x".repeat(7000)}\nLAST FINDING <!-- clawsweeper:v1 code_patch_id=${"b".repeat(64)} -->`;
-  const output = publishedOutput(body, { failClosed: true, codePatchId: PATCH_ID });
+test("a long PR review continues in the check text", () => {
+  const output = publishedOutput(`${"x".repeat(7000)}\nLAST FINDING`);
   assert.match(output.summary, /continues/);
   assert.match(output.text, /LAST FINDING/);
   assert.equal(`${output.summary}${output.text}`.match(/x{2,}/g)?.join("").length, 7000);
-  assert.ok(output.text.indexOf(PATCH_ID) < output.text.indexOf("LAST FINDING"));
-  assert.equal(extractPatchIdMarker(output.text), PATCH_ID);
-
-  // Without a patch id of our own, a marker quoted in the review must not count as one.
-  assert.equal(extractPatchIdMarker(publishedOutput(body).text), null);
 });
 
 test("a character on the split between summary and text stays whole", () => {

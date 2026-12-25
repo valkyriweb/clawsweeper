@@ -35,7 +35,14 @@ export function buildInlinePatch(options: {
 }): InlinePatchResult {
   const maxBytes = options.maxBytes ?? DEFAULT_INLINE_PATCH_MAX_BYTES;
   const range = `${options.baseSha}..${options.sha}`;
-  const patch = git(options.targetDir, ["diff", "--no-color", "--no-ext-diff", range]);
+  const patch = git(options.targetDir, [
+    "diff",
+    "--no-color",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--ignore-submodules=none",
+    range,
+  ]);
   const patchBytes = Buffer.byteLength(patch, "utf8");
   const tooLarge = (bytes: number): InlinePatchResult => ({
     ok: false,
