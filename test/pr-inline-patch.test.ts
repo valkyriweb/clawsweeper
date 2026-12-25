@@ -52,6 +52,37 @@ test("inline patch includes the full diff and base versions of modified files", 
     );
     assert.doesNotMatch(result.markdown, /### Base file "NEW\.md"/);
     assert.match(result.markdown, /do not run commands/);
+    // Nothing here checks that the target repository has CI or that its tests ran.
+    assert.doesNotMatch(result.markdown, /CI runs the tests/);
+    assert.match(result.markdown, /Record under Limitations that no tests were run in this review/);
+    // review-commit.md says "inconclusive" when checks cannot run, which is every inline review.
+    assert.match(result.markdown, /It is not a reason for `result: inconclusive`/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a binary-only change keeps the inconclusive rule, because the patch does not show it", () => {
+  const { dir, head: base } = fixture("# Contributing\n");
+  try {
+    writeFileSync(join(dir, "tool.bin"), Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0, 1, 2, 3]));
+    git(dir, "add", ".");
+    git(dir, "commit", "-qm", "binary");
+    const head = git(dir, "rev-parse", "HEAD");
+    const result = buildInlinePatch({ targetDir: dir, baseSha: base, sha: head });
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    assert.match(result.markdown, /^Binary files \/dev\/null and b\/tool\.bin differ$/m);
+    assert.match(
+      result.markdown,
+      /Use `result: inconclusive` when the patch has a change you cannot inspect, such as a `Binary files \.\.\. differ` line/,
+    );
+    assert.match(
+      result.markdown,
+      /could inspect every change in it, and found no concrete issue, use `result: nothing_found`/,
+    );
+    // The missing shell on its own is still no reason.
+    assert.match(result.markdown, /It is not a reason for `result: inconclusive`/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

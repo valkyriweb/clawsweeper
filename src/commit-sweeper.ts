@@ -575,7 +575,9 @@ function preflightCommand(args: Args): void {
     ensureDir(dirname(resolve(promptOut)));
     writeFileSync(resolve(promptOut), formatHygienePromptContext(hygiene), "utf8");
   }
-  console.log(JSON.stringify(hygiene, null, 2));
+  // Findings quote the target's source, which may be private, and Actions logs
+  // are public: print the count only. The prompt file has the details.
+  console.log(`Hygiene findings: ${hygiene.findings.length}`);
 }
 
 function collectMarkdownFiles(dir: string): string[] {

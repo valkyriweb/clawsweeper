@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { formatHygienePromptContext, scanPrDiffHygiene } from "../dist/pr-preflight.js";
 
@@ -68,4 +71,43 @@ test("the review workflow publishes only the verdict of a review of this head", 
     assert.match(step, /^ +if: \$\{\{ steps\.pr\.outputs\.skip == 'false' \}\}$/m);
   }
   assert.doesNotMatch(workflow, /--conclusion success/);
+});
+
+test("preflight keeps the target's source out of its public log", () => {
+  const dir = mkdtempSync(join(tmpdir(), "preflight-log-"));
+  try {
+    const git = (...args: string[]) =>
+      execFileSync(
+        "git",
+        ["-c", "user.name=t", "-c", "user.email=t@example.test", "-C", dir, ...args],
+        { encoding: "utf8" },
+      ).trim();
+    git("init", "-q");
+    git("commit", "-q", "--no-verify", "--allow-empty", "-m", "base");
+    const base = git("rev-parse", "HEAD");
+    writeFileSync(join(dir, "private-name.ts"), 'console.log("private source");\n');
+    git("add", "private-name.ts");
+    git("commit", "-q", "--no-verify", "-m", "head");
+    const promptOut = join(dir, "notes.md");
+    const log = execFileSync(
+      process.execPath,
+      [
+        "dist/commit-sweeper.js",
+        "preflight",
+        "--target-dir",
+        dir,
+        "--base-sha",
+        base,
+        "--head-sha",
+        git("rev-parse", "HEAD"),
+        "--prompt-out",
+        promptOut,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(log, "Hygiene findings: 1\n");
+    assert.match(readFileSync(promptOut, "utf8"), /private-name\.ts/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
