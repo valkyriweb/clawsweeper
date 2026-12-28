@@ -470,7 +470,9 @@ test("comment-router schedule skip flag isolates openclaw-claude without droppin
   assert.ok(repos.includes("RedpointAdvisors/redpoint-kube"));
   assert.ok(repos.includes("RedpointAdvisors/redpoint-data-lake"));
   assert.ok(repos.includes("leo-labs-ai/forge"));
-  assert.equal(repos.length, 21);
+  assert.ok(repos.includes("leo-labs-ai/harbor"));
+  assert.ok(repos.includes("valkyriweb/roam-deck"));
+  assert.equal(repos.length, 23);
 
   const scheduled = config.repositories
     .filter((entry) => entry.target_repo !== "leo-labs-ai/paperclip")

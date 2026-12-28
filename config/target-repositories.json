@@ -484,6 +484,36 @@
       }
     },
     {
+      "target_repo": "leo-labs-ai/harbor",
+      "display_name": "Harbor",
+      "checkout_dir": "harbor",
+      "github_app_credential_route": "valkyriweb",
+      "automation_policy": "review_only",
+      "issue_close_dry_run": true,
+      "include_maintainer_authored": true,
+      "skip_comment_router_schedule": true,
+      "prompt_note": "Harbor is a private Node.js CLI and data repository for coordinating agents. GitHub repo `leo-labs-ai/harbor`. Start with `AGENTS.md` and the `docs/agents/` page it names for the changed area. Flag hand edits to generated `state/`, `events/` or `data/facts.md`, tracked files under `.auto/`, generated Captain artifacts committed without their manifest, and completion claims that go beyond the evidence. Validation (Node 24): `npm ci`, `npm test`, `npm run check:captain`, `bash -n bin/harbor` for router changes; `packages/harbor-mcp` has its own `typecheck` and `smoke:fixture` scripts, and CI requires zero skipped Bifrost alias and kubectl renderer tests. Review only: never create fixes, push branches, merge, or close issues or PRs.",
+      "apply_close_rules": {
+        "issue": [],
+        "pull_request": []
+      }
+    },
+    {
+      "target_repo": "valkyriweb/roam-deck",
+      "display_name": "Roam Deck",
+      "checkout_dir": "roam-deck",
+      "github_app_credential_route": "valkyriweb",
+      "automation_policy": "review_only",
+      "issue_close_dry_run": true,
+      "include_maintainer_authored": true,
+      "skip_comment_router_schedule": true,
+      "prompt_note": "Roam Deck is a private set of Pi Roam plugins in TypeScript, one per folder in `plugins/`. GitHub repo `valkyriweb/roam-deck`. Check changes against `docs/architecture.md` and `docs/adr/`: plugins extend Pi Roam without forking it, only the gateway plugin supplies models, provider credentials never enter this repo, runtimes get no model key, and state lives in Pi Roam. Validation runs per plugin, as in `.github/workflows/ci.yml`: `npm run check` (typecheck, Biome, plugin check) and `npm test`, plus `npm run test:page` where CI runs it. Review only: never create fixes, push branches, merge, or close issues or PRs.",
+      "apply_close_rules": {
+        "issue": [],
+        "pull_request": []
+      }
+    },
+    {
       "target_repo": "open-intelligence-south-africa/d90-hive",
       "display_name": "D90 Hive (OISA)",
       "checkout_dir": "d90-hive",

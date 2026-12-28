@@ -142,6 +142,19 @@ dry-run. No autofix, fix PR creation, auto-merge, or auto-close is permitted.
 All remediation and cluster changes remain human-owned. No target-side changes
 or credentials are required.
 
+## Harbor and Roam Deck
+
+`leo-labs-ai/harbor` and `valkyriweb/roam-deck` are private targets with
+`automation_policy: "review_only"` and `github_app_credential_route: "valkyriweb"`.
+Both close-rule lists are empty and issue closure stays dry-run. The scheduled comment
+router skips them, and no pull request, issue or push starts a review yet.
+
+To start reviews, set `pr_review_check: true` on the profile. That reviews every open,
+non-draft pull request in the repository; there is no filter for only some of them. It
+needs no workflow or secret in the target, and it keeps the review text on the target's
+check run. Prefer it to a manual `sweep.yml` run here: this engine repository is public
+and the targets are private.
+
 ## Generic OpenClaw Fallback
 
 The fallback lets a newly installed OpenClaw repo dispatch to ClawSweeper
