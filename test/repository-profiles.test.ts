@@ -229,6 +229,20 @@ test("pr review check is an explicit boolean opt-in enabled only for opted-in ta
   assert.match(prReviewCheckBlockReason("") ?? "", /missing or invalid/);
 });
 
+test("Harbor and Roam Deck are review-only, never close and have no automatic trigger", () => {
+  for (const repo of ["leo-labs-ai/harbor", "valkyriweb/roam-deck"]) {
+    const profile = repositoryProfileFor(repo);
+    assert.equal(profile.automationPolicy, "review_only", repo);
+    assert.equal(profile.githubAppCredentialRoute, "valkyriweb", repo);
+    assert.deepEqual(profile.applyCloseRules, { issue: [], pull_request: [] }, repo);
+    for (const capability of ["repair", "merge", "close", "label"] as const) {
+      assert.match(automationPolicyBlockReason(repo, capability) ?? "", /review_only/, repo);
+    }
+    assert.match(prReviewCheckBlockReason(repo) ?? "", /not enabled/, repo);
+    assert.match(issueTriageIntakeBlockReason(repo) ?? "", /not enabled/, repo);
+  }
+});
+
 test("webhook dispatch is an explicit boolean opt-in enabled only for Detoil/centaur", () => {
   const config = JSON.parse(readFileSync("config/target-repositories.json", "utf8"));
   const enabledRepos = config.repositories
