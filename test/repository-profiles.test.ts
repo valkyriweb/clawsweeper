@@ -203,6 +203,7 @@ test("pr review check is an explicit boolean opt-in enabled only for opted-in ta
     .map((entry: { target_repo: string }) => entry.target_repo);
   assert.deepEqual(enabledRepos, [
     "leo-labs-ai/forge",
+    "valkyriweb/my-pi-roam",
     "open-intelligence-south-africa/d90-hive",
     "RedpointAdvisors/redpoint-operations",
     "RedpointAdvisors/redpoint-kube",
@@ -224,13 +225,14 @@ test("pr review check is an explicit boolean opt-in enabled only for opted-in ta
   assert.equal(prReviewCheckBlockReason("redpointadvisors/redpoint-kube"), null);
   assert.equal(prReviewCheckBlockReason("RedpointAdvisors/redpoint-data-lake"), null);
   assert.equal(prReviewCheckBlockReason("redpointadvisors/redpoint-data-lake"), null);
+  assert.equal(prReviewCheckBlockReason("valkyriweb/my-pi-roam"), null);
   assert.match(prReviewCheckBlockReason("Detoil/centaur") ?? "", /not enabled/);
   assert.match(prReviewCheckBlockReason("unknown/repo") ?? "", /no configured profile/);
   assert.match(prReviewCheckBlockReason("") ?? "", /missing or invalid/);
 });
 
-test("Harbor and Roam Deck are review-only, never close and have no automatic trigger", () => {
-  for (const repo of ["leo-labs-ai/harbor", "valkyriweb/roam-deck"]) {
+test("Harbor and My Pi Roam are review-only and never close; Harbor has no automatic trigger", () => {
+  for (const repo of ["leo-labs-ai/harbor", "valkyriweb/my-pi-roam"]) {
     const profile = repositoryProfileFor(repo);
     assert.equal(profile.automationPolicy, "review_only", repo);
     assert.equal(profile.githubAppCredentialRoute, "valkyriweb", repo);
@@ -238,9 +240,9 @@ test("Harbor and Roam Deck are review-only, never close and have no automatic tr
     for (const capability of ["repair", "merge", "close", "label"] as const) {
       assert.match(automationPolicyBlockReason(repo, capability) ?? "", /review_only/, repo);
     }
-    assert.match(prReviewCheckBlockReason(repo) ?? "", /not enabled/, repo);
     assert.match(issueTriageIntakeBlockReason(repo) ?? "", /not enabled/, repo);
   }
+  assert.match(prReviewCheckBlockReason("leo-labs-ai/harbor") ?? "", /not enabled/);
 });
 
 test("webhook dispatch is an explicit boolean opt-in enabled only for Detoil/centaur", () => {

@@ -35,12 +35,12 @@ not be verified. The field is optional; targets without it retain the normal
 ClawSweeper review loop.
 
 A target may set `pr_review_check` to `true` (boolean, default off) to get a
-per-PR `agent-review` check run. Today `open-intelligence-south-africa/d90-hive`,
-`RedpointAdvisors/redpoint-operations`, `RedpointAdvisors/redpoint-kube`, and
-`RedpointAdvisors/redpoint-data-lake` enable it; every other target keeps the
-2026-05-18 per-item cost cutback.
+per-PR `agent-review` check run. Today `leo-labs-ai/forge`, `valkyriweb/my-pi-roam`,
+`open-intelligence-south-africa/d90-hive`, `RedpointAdvisors/redpoint-operations`,
+`RedpointAdvisors/redpoint-kube`, and `RedpointAdvisors/redpoint-data-lake` enable it;
+every other target keeps the 2026-05-18 per-item cost cutback.
 The target needs no workflow and no secret: the App private key never leaves this
-repository. `pr-review-poll.yml` runs every 5 minutes (and on demand). For each
+repository. `pr-review-poll.yml` runs hourly (and on demand). For each
 target with `pr_review_check: true` and route `valkyriweb` it lists open,
 non-draft PRs with the App installation token. A head SHA needs review when it
 has no `agent-review` check from app 3711554, when its latest one is `cancelled`,
@@ -142,18 +142,23 @@ dry-run. No autofix, fix PR creation, auto-merge, or auto-close is permitted.
 All remediation and cluster changes remain human-owned. No target-side changes
 or credentials are required.
 
-## Harbor and Roam Deck
+## Harbor and My Pi Roam
 
-`leo-labs-ai/harbor` and `valkyriweb/roam-deck` are private targets with
-`automation_policy: "review_only"` and `github_app_credential_route: "valkyriweb"`.
-Both close-rule lists are empty and issue closure stays dry-run. The scheduled comment
-router skips them, and no pull request, issue or push starts a review yet.
+`leo-labs-ai/harbor` and `valkyriweb/my-pi-roam` (named `valkyriweb/roam-deck` until
+2026-12-28) are private targets with `automation_policy: "review_only"` and
+`github_app_credential_route: "valkyriweb"`. Both close-rule lists are empty and issue
+closure stays dry-run. The scheduled comment router skips them, and no issue or push
+starts a review.
 
-To start reviews, set `pr_review_check: true` on the profile. That reviews every open,
-non-draft pull request in the repository; there is no filter for only some of them. It
-needs no workflow or secret in the target, and it keeps the review text on the target's
-check run. Prefer it to a manual `sweep.yml` run here: this engine repository is public
-and the targets are private.
+My Pi Roam sets `pr_review_check: true`: every open, non-draft pull request gets an
+`agent-review` check, once per new head commit. There is no filter for only some of them.
+To stop, remove the flag; checks already posted stay.
+
+Harbor leaves the flag off because its own `pi-pr-review.yml` already reviews pull
+requests; turning it on would review each one twice.
+
+The review text stays on the target's check run. Do not start a manual `sweep.yml` run
+for either: this engine repository is public and the targets are private.
 
 ## Generic OpenClaw Fallback
 

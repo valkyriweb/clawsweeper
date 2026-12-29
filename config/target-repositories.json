@@ -499,15 +499,16 @@
       }
     },
     {
-      "target_repo": "valkyriweb/roam-deck",
-      "display_name": "Roam Deck",
-      "checkout_dir": "roam-deck",
+      "target_repo": "valkyriweb/my-pi-roam",
+      "display_name": "My Pi Roam",
+      "checkout_dir": "my-pi-roam",
       "github_app_credential_route": "valkyriweb",
       "automation_policy": "review_only",
       "issue_close_dry_run": true,
       "include_maintainer_authored": true,
+      "pr_review_check": true,
       "skip_comment_router_schedule": true,
-      "prompt_note": "Roam Deck is a private set of Pi Roam plugins in TypeScript, one per folder in `plugins/`. GitHub repo `valkyriweb/roam-deck`. Check changes against `docs/architecture.md` and `docs/adr/`: plugins extend Pi Roam without forking it, only the gateway plugin supplies models, provider credentials never enter this repo, runtimes get no model key, and state lives in Pi Roam. Validation runs per plugin, as in `.github/workflows/ci.yml`: `npm run check` (typecheck, Biome, plugin check) and `npm test`, plus `npm run test:page` where CI runs it. Review only: never create fixes, push branches, merge, or close issues or PRs.",
+      "prompt_note": "My Pi Roam is a private set of Pi Roam plugins in TypeScript, one per folder in `plugins/`. GitHub repo `valkyriweb/my-pi-roam`. Check changes against `docs/architecture.md` and `docs/adr/`: plugins extend Pi Roam without forking it, only the gateway plugin supplies models, provider credentials never enter this repo, runtimes get no model key, and state lives in Pi Roam. Validation runs per plugin, as in `.github/workflows/ci.yml`: `npm run check` (typecheck, Biome, plugin check) and `npm test`, plus `npm run test:page` where CI runs it. Review only: never create fixes, push branches, merge, or close issues or PRs.",
       "apply_close_rules": {
         "issue": [],
         "pull_request": []
