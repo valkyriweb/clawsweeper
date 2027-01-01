@@ -29,6 +29,7 @@ function fixture(t) {
     verdict: "fail",
     run: "42",
     labels: ["clawsweeper:autofix"],
+    otherLabels: ["clawsweeper:automerge"],
     files: [{ filename: "docs/guide.md" }],
     classification: "actionable",
     calls: [],
@@ -49,7 +50,7 @@ else if(a[0]==='run'&&a[1]==='list')out([]);
 else if(a[0]==='label')out({});
 else if(a[0]==='workflow'&&a[1]==='run'&&s.dispatchError){console.error(s.dispatchError);process.exit(1);}
 else if(a[0]==='workflow'&&a[1]==='run')console.log('https://github.com/valkyriweb/clawsweeper/actions/runs/123');
-else if(a[0]==='issue'&&a[1]==='edit'){for(let i=0;i<a.length;i++){if(a[i]==='--add-label')s.labels.push(a[++i]);else if(a[i]==='--remove-label'){const removed=a[++i].split(',');s.labels=s.labels.filter(x=>!removed.includes(x));}}s.labels=[...new Set(s.labels)];save();out({});}
+else if(a[0]==='issue'&&a[1]==='edit'){const key=a[2]==='3'?'otherLabels':'labels';for(let i=0;i<a.length;i++){if(a[i]==='--add-label')s[key].push(a[++i]);else if(a[i]==='--remove-label'){const removed=a[++i].split(',');s[key]=s[key].filter(x=>!removed.includes(x));}}s[key]=[...new Set(s[key])];save();out({});}
 else if(a[0]==='pr'&&a[1]==='merge'){
  if(s.conflict){console.error('Merge conflict (mergePullRequest)');process.exit(1);}
  out({});
@@ -64,14 +65,16 @@ else if(a[0]==='api'){
  else if(p.includes('/pulls?state=open'))out(s.openPulls===false?[]:[{number:2,state:'open',head:{sha:s.sha}}]);
  else if(p.endsWith('/pulls/2'))out({number:2,state:s.closed?'closed':'open',head:{sha:s.sha},base:{ref:'main',sha:s.base,repo:{full_name:s.repo}}});
  else if(p.includes('/pulls/2/files'))paged(s.files);
- else if(p.includes('/collaborators/'))out({permission:'write'});
+ else if(p.includes('/collaborators/'))out({permission:p.includes('/reader/')?'read':'write'});
  else if(p.includes('/issues/comments?'))paged(s.comments||[]);
  else if(p.includes('/issues?state=open'))paged(s.sweep&&s.labels.includes(new URLSearchParams(p.split('?')[1]).get('labels'))?[{number:2}]:[]);
  else if(p.includes('/reactions'))out([]);
  else if(p.includes('/issues/comments/'))out({id:9,issue_url:'https://api.github.com/repos/'+s.repo+'/issues/2',user:{login:'github-actions[bot]'},created_at:'2026-09-22T00:01:00Z',updated_at:'2026-09-22T00:01:00Z',body:'<!-- pi-pr-review-lifecycle:'+JSON.stringify({...identity,verdict:s.verdict})+' -->\\nFix broken docs link.'});
  else if(p.includes('/check-runs'))out({check_runs:[{name:'pi-pr-review/verdict',head_sha:s.sha,app:{slug:'github-actions'},status:'completed',conclusion:s.verdict==='pass'?'success':'failure',external_id:'pi-pr-review:'+s.run+':1',details_url:'https://github.com/'+s.repo+'/actions/runs/'+s.run+'/attempts/1'}]});
+ else if(p.endsWith('/issues/3'))out({number:3,state:'open',labels:s.otherLabels.map(name=>({name}))});
  else if(p.endsWith('/issues/2'))out({number:2,state:'open',pull_request:{url:'fixture'},labels:s.labels.map(name=>({name}))});
  else if(p.includes('/comments')&&a.includes('--method')){
+   if(s.failStopReply&&p.endsWith('/issues/3/comments')){console.error('HTTP 403: Forbidden');process.exit(1);}
    const {body}=JSON.parse(fs.readFileSync(a[a.indexOf('--input')+1]));
    (s.priorComments??=[]).push({id:10,user:{login:'clawsweeper[bot]'},body});save();out({id:10});
  }
@@ -159,6 +162,7 @@ else if(a[0]==='api'){
       },
     );
     Object.assign(state, JSON.parse(fs.readFileSync(path.join(dir, "fixture.json"), "utf8")));
+    state.stderr = child.stderr;
     if (state.expectFailure) assert.notEqual(child.status, 0, child.stderr || child.stdout);
     else assert.equal(child.status, 0, child.stderr || child.error?.message || child.stdout);
     const report = JSON.parse(child.stdout);
@@ -226,6 +230,168 @@ function noStart(f) {
     f.state.calls.flat().some((x) => x.includes("/runs?")),
     false,
   );
+}
+
+const engine = "valkyriweb/clawsweeper";
+function passVerdict(id) {
+  return {
+    ...request(id, ""),
+    user: { login: "clawsweeper[bot]" },
+    body: `<!-- clawsweeper-verdict:pass sha=${sha} -->`,
+  };
+}
+
+function assertStopped(f) {
+  assert.ok(f.state.labels.includes("clawsweeper:human-review"));
+  assert.ok(!f.state.labels.includes("clawsweeper:autofix"));
+  assert.ok(!f.state.labels.includes("clawsweeper:automerge"));
+  assert.ok(!f.state.calls.some((a) => a[0] === "pr" && a[1] === "merge"));
+}
+
+for (const [name, comments] of [
+  ["alone", [request(1, "stop")]],
+  ["before merge", [request(1, "stop"), passVerdict(2)]],
+  ["after merge request", [passVerdict(1), request(2, "stop")]],
+  ["after repair request", [request(1, "fix ci"), request(2, "stop")]],
+  ["with a simultaneous opt-in", [request(1, "stop"), request(2, "autofix")]],
+]) {
+  test(`authorized stop ${name} takes precedence on the same item`, (t) => {
+    const f = fixture(t);
+    const report = f.run({
+      repo: engine,
+      allowMerge: "1",
+      labels: ["clawsweeper:automerge"],
+      dispatchToken: " ",
+      fullReport: true,
+      comments,
+    });
+    assert.equal(report.commands.length, comments.length);
+    assert.equal(report.commands.find((c) => c.intent === "stop").status, "executed");
+    noStart(f);
+    assertStopped(f);
+  });
+}
+
+for (const intent of ["fix ci", "autofix", "automerge"]) {
+  for (const newer of [false, true]) {
+    test(`stop timing: ${intent} ${newer ? "after" : "before"} a stop`, (t) => {
+      const f = fixture(t);
+      const stop = request(1, "stop");
+      const start = {
+        ...request(2, intent),
+        updated_at: newer ? "2026-09-22T00:02:00Z" : "2026-09-22T00:00:00Z",
+      };
+      const report = f.run({
+        repo: engine,
+        labels: [intent === "autofix" ? "clawsweeper:automerge" : "clawsweeper:autofix"],
+        comments: newer ? [stop, start] : [start, stop],
+        fullReport: true,
+      });
+      const command = report.commands.find((c) => c.comment_id === "2");
+      assert.equal(command.status, newer ? "deferred" : "skipped");
+      assertStopped(f);
+      noStart(f);
+      const saved = readLedger(path.join(f.dir, "results/comment-router.json"));
+      assert.equal(
+        saved.commands.some((c) => c.comment_id === "2"),
+        !newer,
+      );
+      if (newer) {
+        const next = f.run();
+        const resumed = next.commands.find((c) => c.comment_id === "2");
+        assert.notEqual(resumed.reason, "comment version already processed in ledger");
+        assert.equal(resumed.status, "executed");
+      }
+    });
+  }
+}
+
+test("stop reply failure is logged without blocking another item's merge or replaying the stop", (t) => {
+  const f = fixture(t);
+  const stop = {
+    ...request(2, "stop"),
+    issue_url: `https://api.github.com/repos/${engine}/issues/3`,
+  };
+  const report = f.run({
+    repo: engine,
+    labels: ["clawsweeper:automerge"],
+    comments: [passVerdict(1), stop],
+    failStopReply: true,
+    allowMerge: "1",
+    fullReport: true,
+  });
+  assert.equal(report.commands.find((c) => c.intent === "stop").status, "executed");
+  assert.ok(f.state.calls.some((a) => a[0] === "pr" && a[1] === "merge"));
+  assert.match(f.state.stderr, /stop applied.*reply failed/i);
+  f.run();
+  assert.ok(!f.state.calls.some((a) => a[0] === "issue" && a[1] === "edit"));
+  assert.doesNotMatch(f.state.stderr, /reply failed/i);
+});
+
+test("unauthorized stop cannot pause a merge", (t) => {
+  const f = fixture(t);
+  const report = f.run({
+    repo: engine,
+    allowMerge: "1",
+    labels: ["clawsweeper:automerge"],
+    fullReport: true,
+    comments: [
+      { ...request(1, "stop"), user: { login: "reader" }, author_association: "NONE" },
+      passVerdict(2),
+    ],
+  });
+  assert.equal(report.commands.find((c) => c.intent === "stop").status, "ignored");
+  assert.ok(!f.state.labels.includes("clawsweeper:human-review"));
+  assert.ok(f.state.calls.some((a) => a[0] === "pr" && a[1] === "merge"));
+});
+
+for (const [name, other, token, failure] of [
+  ["merge", passVerdict(1), " ", /CLAWSWEEPER_DISPATCH_TOKEN is required/],
+  ["repair", request(1, "fix ci"), "target-fixture", /HTTP 404: Not Found/],
+]) {
+  test(`authorized stop survives a capacity error on another item's ${name} without replay`, (t) => {
+    const f = fixture(t);
+    const stop = {
+      ...request(2, "stop"),
+      issue_url: `https://api.github.com/repos/${engine}/issues/3`,
+    };
+    const configPath = path.join(f.dir, "config/target-repositories.json");
+    const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+    config.repositories.find((p) => p.target_repo === engine).pi_review_lifecycle = true;
+    fs.writeFileSync(configPath, JSON.stringify(config));
+    writeLedger(path.join(f.dir, "results/comment-router.json"), {
+      commands: [],
+      lifecycle_discovery_pages: { [engine]: 3 },
+    });
+    const run = () =>
+      f.run({
+        repo: engine,
+        openPulls: false,
+        allowMerge: "1",
+        labels: ["clawsweeper:automerge"],
+        comments: [other, stop],
+        dispatchToken: token,
+      });
+    assert.throws(run, failure);
+    assert.ok(f.state.otherLabels.includes("clawsweeper:human-review"));
+    assert.ok(!f.state.otherLabels.includes("clawsweeper:automerge"));
+    assert.ok(!f.state.calls.some((a) => a[0] === "pr" && a[1] === "merge"));
+    assert.ok(f.state.calls.some((a) => a[0] === "issue" && a[1] === "edit" && a[2] === "3"));
+    const saved = readLedger(path.join(f.dir, "results/comment-router.json"));
+    assert.equal(saved.lifecycle_discovery_pages[engine], 3);
+    assert.ok(
+      f.state.calls
+        .flat()
+        .some((arg) => arg.includes("/pulls?state=open") && arg.endsWith("&page=3")),
+    );
+    assert.deepEqual(
+      saved.commands.map((c) => [c.intent, c.status]),
+      [["stop", "executed"]],
+    );
+    assert.throws(run, failure);
+    assert.ok(!f.state.calls.some((a) => a[0] === "issue" && a[1] === "edit"));
+    assert.ok(!f.state.calls.some((a) => a[0] === "workflow"));
+  });
 }
 
 test("disabled worker finishes comments before opt-in and still applies stop", (t) => {

@@ -150,8 +150,8 @@ jobs:
           CONCLUSION: ${{ github.event.workflow_run.conclusion }}
         run: |
           set -euo pipefail
-          git fetch origin main
-          git checkout -B main origin/main
+          # Keep the trusted checkout used for the build. publish-main syncs
+          # the ledger through the separate state checkout from setup-state.
           pnpm run repair:publish-result -- artifacts \
             --skip-dashboard \
             --run-id "$RUN_ID" \
