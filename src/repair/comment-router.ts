@@ -43,6 +43,7 @@ import {
   createCachedIssueCommentsLookupAsync,
   createCachedLabelNumberLookup,
   hasCommandResponseMarker,
+  commandResponseMarker,
   commandStatusMarker,
   commandStatusMarkerPrefix,
   existingCommandStatusBlocksReplay,
@@ -148,6 +149,9 @@ const {
   trustedBots,
 } = config;
 
+const allowRepair = process.env.CLAWSWEEPER_ALLOW_REPAIR === "1";
+const repairOff =
+  "Automatic repairs are switched off at the moment. Nothing was changed. Please ask again when they are back on.";
 const startedAtMs = Date.now();
 const timings: LooseRecord[] = [];
 const ledger = readLedger(ledgerPath());
@@ -1521,11 +1525,18 @@ function isRepairLoopControlIntent(command: LooseRecord) {
 
 function executeCommand(command: LooseRecord) {
   try {
-    const automationPolicyBlock = commentRouterAutomationBlockReason({
+    let automationPolicyBlock = commentRouterAutomationBlockReason({
       repo: command.repo,
       intent: command.intent,
       actions: command.actions,
     });
+    if (!allowRepair && commandHasAction(command, "dispatch_repair")) {
+      if (command.lifecycle_state) {
+        command.lifecycle_state = HUMAN_REVIEW_LABEL;
+        command.reason = "Automatic repairs are switched off at the moment.";
+        command.actions = [];
+      } else automationPolicyBlock ??= repairOff;
+    }
     if (automationPolicyBlock) {
       command.reason = automationPolicyBlock;
       command.actions = (command.actions ?? []).map((action: JsonValue) =>
@@ -1533,7 +1544,10 @@ function executeCommand(command: LooseRecord) {
           ? action
           : { ...action, status: "blocked", reason: automationPolicyBlock },
       );
-      const commentResult = postComment(command, renderResponse(command, null));
+      const commentResult =
+        automationPolicyBlock === repairOff
+          ? postRepairBlock(command, repairOff)
+          : postComment(command, renderResponse(command, null));
       command.actions = command.actions.map((action: JsonValue) =>
         action.action === "comment"
           ? {
@@ -1878,8 +1892,8 @@ function executeCommand(command: LooseRecord) {
           );
         } else {
           command.repair_reason = `${command.repair_reason ?? "structured ClawSweeper verdict: pass"}; ${merge.repair_reason ?? merge.reason}`;
-          const job = ensureAutomergeJob(command);
-          if (job.status_detail === "written") {
+          const job = allowRepair ? ensureAutomergeJob(command) : null;
+          if (job?.status_detail === "written") {
             command.actions.push({
               action: "dispatch_repair",
               workflow,
@@ -1892,6 +1906,12 @@ function executeCommand(command: LooseRecord) {
             return;
           }
           const repair = dispatchRepair(command);
+          if (repair.status === "blocked") {
+            command.actions.push({ action: "dispatch_repair", ...repair });
+            command.status = "executed";
+            postRepairBlock(command, repair.reason);
+            return;
+          }
           dispatched = { ...dispatched, repair };
           command.actions.push({
             action: "dispatch_repair",
@@ -2046,6 +2066,7 @@ function applyDescriptionNoteActions(command: LooseRecord) {
 function workerCapacityRequests(commands: LooseRecord[]) {
   const counts = new Map<string, { count: number; automergeLane: boolean }>();
   for (const command of commands) {
+    if (!allowRepair && commandHasAction(command, "dispatch_repair")) continue;
     if (!REPAIR_INTENTS.has(command.intent) && !MERGE_INTENTS.has(command.intent)) continue;
     const automergeLane = usesAutomergeRepairLane(command);
     const key = automergeLane ? "automerge" : "default";
@@ -2366,6 +2387,11 @@ function freeformReviewPrompt(command: LooseRecord): string {
 }
 
 function dispatchRepair(command: LooseRecord) {
+  if (!allowRepair)
+    return {
+      status: "blocked",
+      reason: "Merge needs repair, but automatic repairs are switched off.",
+    };
   const policyBlock = commentRouterAutomationBlockReason({
     repo: command.repo,
     intent: "autofix",
@@ -3335,10 +3361,23 @@ function hasExistingModeStatusResponse(number: JsonValue, intent: JsonValue) {
   });
 }
 
-function postComment(command: LooseRecord, body: string) {
+function postRepairBlock(command: LooseRecord, reason: string) {
+  const marker = commandResponseMarker({
+    commentId: command.comment_version_key ?? command.comment_id,
+    intent: command.intent,
+    headSha: command.target.head_sha,
+  });
+  return postComment(command, `${marker}\n${reason}`, marker);
+}
+
+function postComment(command: LooseRecord, body: string, replyMarker?: string) {
   const existing =
-    findExistingCommandStatusComment(command) ?? findPrecreatedCommandStatusComment(command);
-  const nextBody = usesSharedAutomergeStatus(command)
+    findExistingCommandStatusComment(command, replyMarker) ??
+    findPrecreatedCommandStatusComment(command);
+  if (replyMarker && existing?.body?.includes(replyMarker))
+    return { mode: "existing", comment_id: String(existing.id) };
+  const shared = !replyMarker && usesSharedAutomergeStatus(command);
+  const nextBody = shared
     ? mergeAutomergeTimelineSection({
         body,
         existingBody: existing?.body,
@@ -3463,7 +3502,7 @@ function compactTimelineStatus(value: JsonValue) {
     .slice(0, 90);
 }
 
-function findExistingCommandStatusComment(command: LooseRecord) {
+function findExistingCommandStatusComment(command: LooseRecord, replyMarker?: string) {
   const marker = commandStatusMarker(command);
   const markerPrefix = usesSharedAutomergeStatus(command)
     ? sharedAutomergeStatusMarkerPrefix(command)
@@ -3475,6 +3514,7 @@ function findExistingCommandStatusComment(command: LooseRecord) {
     .find((comment: JsonValue) => {
       if (!isTrustedStatusComment(comment)) return false;
       const body = String(comment.body ?? "");
+      if (replyMarker) return body.includes(replyMarker);
       if (body.includes(marker)) return true;
       if (!markerPrefix || !body.includes(markerPrefix)) return false;
       if (!usesSharedAutomergeStatus(command)) return true;

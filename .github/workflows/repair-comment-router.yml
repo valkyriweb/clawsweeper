@@ -84,6 +84,7 @@ env:
   DISPATCH_STATUS_COMMENT_ID: ${{ github.event.client_payload.status_comment_id || '' }}
   DISPATCH_FORCE_REPROCESS: ${{ github.event.client_payload.force_reprocess || 'false' }}
   CLAWSWEEPER_APP_CLIENT_ID: Iv23lirdjmVqYd1gwY26
+  CLAWSWEEPER_ALLOW_REPAIR: ${{ vars.CLAWSWEEPER_ALLOW_REPAIR || '0' }}
   # See sweep.yml comment + issue #68 — sticky-comment patchable-author allowlist override.
   CLAWSWEEPER_COMMENT_AUTHOR_LOGIN: ${{ vars.CLAWSWEEPER_COMMENT_AUTHOR_LOGIN || '' }}
   CLAWSWEEPER_LIFECYCLE_ONLY: ${{ inputs.lifecycle_only && 'true' || 'false' }}
@@ -104,16 +105,16 @@ jobs:
   # Manual and repository_dispatch runs stay on route-comments.
   fan-out-scheduled-sweep:
     if: ${{ github.event_name == 'schedule' && (vars.CLAWSWEEPER_COMMENT_ROUTER_EXECUTE || '0') == '1' }}
-    # Leaves the ARC pool. Stock gh is on the hosted image. The openclaw-claude
-    # lifecycle route is dispatched onto the mac-mini label. This job does not
-    # call ClawRouter.
-    runs-on: ubuntu-latest
+    # Keep the scheduled router on the same pool as route-comments.
+    runs-on: [self-hosted, macOS, ARM64, mac-mini]
     timeout-minutes: 45
     env:
+      CLAWSWEEPER_LIVE_WORKER_CAPACITY_TIMEOUT_MS: "180000"
       CLAWSWEEPER_MODELS: ${{ vars.CLAWSWEEPER_MODELS || '' }}
     steps:
       - uses: actions/checkout@v5
         with:
+          persist-credentials: false
           filter: blob:none
           fetch-depth: 0
           sparse-checkout: |
@@ -137,7 +138,7 @@ jobs:
       - name: Select native GitHub CLI
         run: |
           set -euo pipefail
-          native_gh=$(command -v gh)
+          native_gh=/usr/local/bin/gh-native
           test -x "$native_gh"
           "$native_gh" --version
           cli_dir=$(mktemp -d "$RUNNER_TEMP/clawsweeper-native-gh.XXXXXX")
@@ -195,13 +196,13 @@ jobs:
           while IFS=$'\t' read -r repo lifecycle; do
             [ -n "$repo" ] || continue
             if [ "$lifecycle" = "true" ]; then
-              if ! printf '%s\n' "$job" | grep -q "target_repo=${repo}"; then
+              if ! grep -q "target_repo=${repo}" <<< "$job"; then
                 echo "::error::scheduled target ${repo} has no mac-mini dispatch"
                 missing=1
-              elif ! printf '%s\n' "$job" | grep -q 'lifecycle_only=true'; then
+              elif ! grep -q 'lifecycle_only=true' <<< "$job"; then
                 echo "::error::scheduled target ${repo} must dispatch lifecycle_only=true"
                 missing=1
-              elif ! printf '%s\n' "$job" | grep -q 'lifecycle_route=mini'; then
+              elif ! grep -q 'lifecycle_route=mini' <<< "$job"; then
                 echo "::error::scheduled target ${repo} must dispatch lifecycle_route=mini"
                 missing=1
               fi
@@ -216,7 +217,7 @@ jobs:
               missing=1
               continue
             fi
-            if ! printf '%s\n' "$window" | grep -q 'lifecycle-only: "false"'; then
+            if ! grep -q 'lifecycle-only: "false"' <<< "$window"; then
               echo "::error::scheduled target ${repo} must set lifecycle-only false"
               missing=1
             fi
@@ -462,7 +463,7 @@ jobs:
     # A lifecycle-only dry run still enters here so the router process can call
     # ClawRouter. execute=false adds no --execute flag. The ledger publish
     # steps below stay skipped. The dry run still mints the target app token.
-    # hosted-dispatch is the Ubuntu handoff and must not take this runner.
+    # hosted-dispatch selects the separate handoff job on the shared static pool.
     if: ${{ github.event_name != 'schedule' && inputs.lifecycle_route != 'hosted-dispatch' }}
     # mac-mini-1/2-valkyriweb. The tailnet path that reached ClawRouter on
     # 22–29 Sep. Hard-coded: vars.CLAWSWEEPER_RUNNER_LABELS is the ARC pool.
@@ -745,7 +746,7 @@ jobs:
     needs: [fan-out-scheduled-sweep, route-comments]
     if: ${{ always() && contains(needs.*.result, 'failure') && !(github.event_name == 'workflow_dispatch' && inputs.lifecycle_only && !inputs.execute) }}
     # Issue comment only. No ClawRouter call, so this does not take the ARC replica.
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, lue-clawsweeper]
     timeout-minutes: 5
     steps:
       - name: Create or update alert issue
@@ -753,6 +754,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          gh() { /usr/local/bin/gh-native "$@"; }
           title="ClawSweeper comment router failing"
           run_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           body="Scheduled/automated comment-router run failed (event: ${{ github.event_name }}): $run_url"
@@ -768,7 +770,7 @@ jobs:
   # ClawRouter. The child run is the one mac-mini route-comments job.
   dispatch-scheduled-lifecycle:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.lifecycle_route == 'hosted-dispatch' && inputs.lifecycle_only && !inputs.execute && inputs.target_repo == 'valkyriweb/openclaw-claude' }}
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, lue-clawsweeper]
     timeout-minutes: 5
     steps:
       - name: Dispatch scheduled lifecycle route to the mac-mini
@@ -776,6 +778,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          gh() { /usr/local/bin/gh-native "$@"; }
           gh workflow run "repair comment router" --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" \
             -f execute=false \
             -f lifecycle_only=true \

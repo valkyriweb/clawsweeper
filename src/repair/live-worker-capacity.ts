@@ -145,15 +145,22 @@ export function listActiveWorkflowRuns({
 }
 
 function fetchRecentWorkflowRuns({ repo, workflow }: LooseRecord) {
+  const token = process.env.CLAWSWEEPER_DISPATCH_TOKEN?.trim();
+  if (!token) {
+    throw new Error("CLAWSWEEPER_DISPATCH_TOKEN is required to read engine workflow runs");
+  }
   return ACTIVE_WORKFLOW_STATUSES.flatMap((status) => {
-    const runs = ghJson([
-      "api",
-      "--method",
-      "GET",
-      `repos/${repo}/actions/workflows/${encodeURIComponent(workflow)}/runs?per_page=100&status=${encodeURIComponent(status)}`,
-      "--jq",
-      ".workflow_runs",
-    ]);
+    const runs = ghJson(
+      [
+        "api",
+        "--method",
+        "GET",
+        `repos/${repo}/actions/workflows/${encodeURIComponent(workflow)}/runs?per_page=100&status=${encodeURIComponent(status)}`,
+        "--jq",
+        ".workflow_runs",
+      ],
+      { env: { GH_TOKEN: token } },
+    );
     return Array.isArray(runs) ? runs : [];
   });
 }

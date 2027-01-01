@@ -82,14 +82,15 @@ test("classifier preflight and route-comments use the mac-mini labels", () => {
     assert.ok(block.includes("native_gh=/usr/local/bin/gh-native"));
     assert.equal(block.includes("ghx"), false);
   }
+  const shared = "\n    runs-on: [self-hosted, lue-clawsweeper]\n";
   const fanOut = workflow
     .split("\n  fan-out-scheduled-sweep:\n")[1]
     ?.split(/\n  [a-z][a-z-]+:\n/)[0];
   assert.ok(fanOut);
-  assert.match(fanOut, /\n    runs-on: ubuntu-latest\n/);
-  assert.equal(fanOut.includes("gh-native"), false);
+  assert.ok(fanOut.includes(mini));
+  assert.ok(fanOut.includes('CLAWSWEEPER_LIVE_WORKER_CAPACITY_TIMEOUT_MS: "180000"'));
   assert.equal(fanOut.includes("ghx"), false);
-  assert.ok(fanOut.includes("native_gh=$(command -v gh)"));
+  assert.ok(fanOut.includes("native_gh=/usr/local/bin/gh-native"));
   assert.equal(fanOut.includes("uses: ./.github/actions/route-scheduled-target"), true);
   assert.equal(fanOut.includes("target-repo: valkyriweb/openclaw-claude"), false);
   assert.ok(fanOut.includes("target_repo=valkyriweb/openclaw-claude"));
@@ -98,21 +99,70 @@ test("classifier preflight and route-comments use the mac-mini labels", () => {
   const handoff = fanOut.split("Dispatch valkyriweb/openclaw-claude")[1] ?? "";
   assert.equal(handoff.includes("CLAWROUTER"), false);
   const proof = workflow.split("\n  dispatch-scheduled-lifecycle:\n")[1] ?? "";
-  assert.match(proof, /\n    runs-on: ubuntu-latest\n/);
+  assert.ok(proof.includes(shared));
+  assert.ok(proof.includes("/usr/local/bin/gh-native"));
   assert.equal(proof.includes("CLAWROUTER"), false);
   assert.ok(proof.includes('gh workflow run "repair comment router" --repo "$GITHUB_REPOSITORY"'));
   assert.ok(proof.includes("-f execute=false"));
   assert.ok(proof.includes("lifecycle_route=mini"));
-  assert.equal(proof.includes("runs-on: [self-hosted"), false);
   const alert = workflow.split("\n  alert-on-failure:\n")[1]?.split(/\n  [a-z][a-z-]+:\n/)[0];
   assert.ok(alert);
-  assert.match(alert, /\n    runs-on: ubuntu-latest\n/);
+  assert.ok(alert.includes(shared));
+  assert.ok(alert.includes("/usr/local/bin/gh-native"));
   assert.match(
     alert,
     /!\(github\.event_name == 'workflow_dispatch' && inputs\.lifecycle_only && !inputs\.execute\)/,
   );
-  assert.equal(alert.includes("gh-native"), false);
   assert.equal(alert.includes("CLAWROUTER"), false);
+});
+
+test("self-heal limits the primary App token to the engine and any same-owner target", () => {
+  for (const name of ["repair-self-heal", "repair-conflict-self-heal"]) {
+    const source = readFileSync(
+      new URL(`../../.github/workflows/${name}.yml`, import.meta.url),
+      "utf8",
+    );
+    const token = source.split("        id: app_token\n")[1]?.split("\n      - ")[0];
+    assert.ok(token);
+    assert.ok(token.includes("repositories: ${{ github.event.repository.name }}"));
+    assert.ok(token.includes("permission-contents: read"));
+    assert.ok(
+      token.includes(
+        "permission-actions: ${{ env.SELF_HEAL_EXECUTE == 'true' && 'write' || 'read' }}",
+      ),
+    );
+    if (name === "repair-self-heal") continue;
+    assert.ok(token.includes("${{ steps.scope.outputs.extra }}"));
+    const scope = source.split("        id: scope\n        run: |\n")[1]?.split("\n      - ")[0];
+    assert.ok(scope);
+    for (const [target, expected] of [
+      ["example/engine", ""],
+      ["Example/other", "extra=,other"],
+      ["elsewhere/other", ""],
+      ["example/other,third", null],
+      ["example/other\nextra=,third", null],
+    ] as const) {
+      const dir = mkdtempSync(join(tmpdir(), "self-heal-scope-"));
+      try {
+        const output = join(dir, "outputs");
+        const result = spawnSync("bash", ["-c", scope], {
+          encoding: "utf8",
+          env: {
+            PATH: process.env.PATH,
+            GITHUB_REPOSITORY: "example/engine",
+            GITHUB_REPOSITORY_OWNER: "example",
+            GITHUB_OUTPUT: output,
+            INPUTS_TARGET_REPO_RESOLVED: target,
+          },
+        });
+        assert.equal(result.status, expected === null ? 1 : 0, target);
+        const actual = existsSync(output) ? readFileSync(output, "utf8").trim() : "";
+        assert.equal(actual, expected ?? "");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  }
 });
 
 test("mac-mini router jobs and self-hosted repair jobs select native gh and fail closed if absent", () => {
@@ -121,6 +171,7 @@ test("mac-mini router jobs and self-hosted repair jobs select native gh and fail
     "utf8",
   );
   for (const [job, source] of [
+    ["fan-out-scheduled-sweep", workflow],
     ["classifier-preflight", workflow],
     ["route-comments", workflow],
     ["cluster", worker],
