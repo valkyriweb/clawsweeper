@@ -32,10 +32,7 @@ on:
     - cron: "27 * * * *"
 
 permissions:
-  contents: write
-  actions: write
-  issues: write
-  pull-requests: write
+  contents: read
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
@@ -47,11 +44,29 @@ concurrency:
 
 jobs:
   self-heal:
-    # Hosted on purpose. This job calls GitHub only. It does not call ClawRouter.
     # Child workers are dispatched with the app token via the workflow_dispatch API.
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: [self-hosted, macOS, ARM64, mac-mini]
+    # Delayed cron starts must not tie up both Mac slots waiting for workers.
+    concurrency:
+      group: clawsweeper-self-heal-slot
+      cancel-in-progress: false
+    timeout-minutes: 8
+    env:
+      CLAWSWEEPER_LIVE_WORKER_CAPACITY_TIMEOUT_MS: "180000"
+      SELF_HEAL_EXECUTE: ${{ ((github.event_name == 'workflow_dispatch' && inputs.execute) || (github.event_name == 'schedule' && vars.CLAWSWEEPER_CONFLICT_SELF_HEAL_EXECUTE == '1')) }}
+      INPUTS_TARGET_REPO_RESOLVED: ${{ github.event_name == 'workflow_dispatch' && inputs.target_repo || vars.CLAWSWEEPER_TARGET_REPO || 'openclaw/openclaw' }}
     steps:
+      - name: Scope conflict scan to the engine and its same-owner target
+        id: scope
+        run: |
+          set -euo pipefail
+          target="$INPUTS_TARGET_REPO_RESOLVED"
+          [[ "$target" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$ ]] || exit 1
+          # A different owner has a different installation. Never add its basename here.
+          shopt -s nocasematch
+          if [[ "$target" == "$GITHUB_REPOSITORY_OWNER/"* && "$target" != "$GITHUB_REPOSITORY" ]]; then
+            echo "extra=,${target#*/}" >> "$GITHUB_OUTPUT"
+          fi
       - name: Create GitHub App token
         id: app_token
         uses: actions/create-github-app-token@1b10c78c7865c340bc4f6099eb2f838309f1e8c3 # v3.1.1
@@ -59,13 +74,15 @@ jobs:
           client-id: ${{ env.CLAWSWEEPER_APP_CLIENT_ID }}
           private-key: ${{ secrets.CLAWSWEEPER_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          permission-actions: write
-          permission-contents: write
-          permission-issues: write
-          permission-pull-requests: write
+          repositories: ${{ github.event.repository.name }}${{ steps.scope.outputs.extra }}
+          permission-actions: ${{ env.SELF_HEAL_EXECUTE == 'true' && 'write' || 'read' }}
+          permission-contents: read
+          permission-issues: ${{ env.SELF_HEAL_EXECUTE == 'true' && 'write' || 'read' }}
+          permission-pull-requests: read
 
       - uses: actions/checkout@v5
         with:
+          persist-credentials: false
           filter: blob:none
           fetch-depth: 0
           token: ${{ steps.app_token.outputs.token }}
@@ -74,6 +91,7 @@ jobs:
         id: state-token
         uses: ./.github/actions/create-state-token
         with:
+          contents-permission: ${{ env.SELF_HEAL_EXECUTE == 'true' && 'write' || 'read' }}
           client-id: ${{ env.CLAWSWEEPER_APP_CLIENT_ID }}
           private-key: ${{ secrets.CLAWSWEEPER_APP_PRIVATE_KEY }}
 
@@ -83,37 +101,32 @@ jobs:
 
       - uses: ./.github/actions/setup-pnpm
         with:
+          native-gh: "true"
           build-script: build:repair
 
       - name: Plan conflict self-heal
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
+          CLAWSWEEPER_DISPATCH_TOKEN: ${{ steps.app_token.outputs.token }}
           CLAWSWEEPER_ALLOW_EXECUTE: ${{ vars.CLAWSWEEPER_ALLOW_EXECUTE || '0' }}
           CLAWSWEEPER_ALLOW_FIX_PR: ${{ vars.CLAWSWEEPER_ALLOW_FIX_PR || '0' }}
-          INPUTS_TARGET_REPO_RESOLVED: ${{ github.event_name == 'workflow_dispatch' && inputs.target_repo || vars.CLAWSWEEPER_TARGET_REPO || 'openclaw/openclaw' }}
           INPUTS_MAX_PRS_RESOLVED: ${{ github.event_name == 'workflow_dispatch' && inputs.max_prs || vars.CLAWSWEEPER_CONFLICT_SELF_HEAL_MAX_PRS || '5' }}
           INPUTS_RUNNER_RESOLVED: ${{ github.event_name == 'workflow_dispatch' && inputs.runner || vars.CLAWSWEEPER_WORKER_RUNNER || '["self-hosted","macOS","ARM64","mac-mini"]' }}
           INPUTS_EXECUTION_RUNNER_RESOLVED: ${{ github.event_name == 'workflow_dispatch' && inputs.execution_runner || vars.CLAWSWEEPER_EXECUTION_RUNNER || '["self-hosted","macOS","ARM64","mac-mini"]' }}
-          INPUTS_EXECUTE: ${{ inputs.execute }}
         run: |
-          execute="false"
           target_repo="${INPUTS_TARGET_REPO_RESOLVED}"
           max_prs="${INPUTS_MAX_PRS_RESOLVED}"
           runner="${INPUTS_RUNNER_RESOLVED}"
           execution_runner="${INPUTS_EXECUTION_RUNNER_RESOLVED}"
-          if { [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${INPUTS_EXECUTE}" = "true" ]; } ||
-             { [ "${{ github.event_name }}" = "schedule" ] && [ "${{ vars.CLAWSWEEPER_CONFLICT_SELF_HEAL_EXECUTE || '0' }}" = "1" ]; }; then
-            execute="true"
-          fi
 
           args=(--repo "$target_repo" --max-prs "$max_prs" --runner "$runner" --execution-runner "$execution_runner" --wait-for-capacity)
-          if [ "$execute" = "true" ]; then
+          if [ "$SELF_HEAL_EXECUTE" = "true" ]; then
             args+=(--execute)
           fi
           pnpm run repair:conflict-self-heal -- "${args[@]}"
 
       - name: Commit conflict self-heal ledger
-        if: ${{ always() && ((github.event_name == 'workflow_dispatch' && inputs.execute) || (github.event_name == 'schedule' && vars.CLAWSWEEPER_CONFLICT_SELF_HEAL_EXECUTE == '1')) }}
+        if: ${{ always() && env.SELF_HEAL_EXECUTE == 'true' }}
         run: |
           if [ ! -f results/conflict-self-heal-dispatch.json ]; then
             echo "No conflict self-heal ledger"

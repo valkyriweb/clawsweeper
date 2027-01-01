@@ -131,6 +131,7 @@ env:
   # gh-native remains the rollback/default. See docs/deployment.md.
   GH_BIN: ${{ vars.CLAWSWEEPER_GH_BIN || '/usr/local/bin/gh-native' }}
   CLAWSWEEPER_APP_CLIENT_ID: Iv23lirdjmVqYd1gwY26
+  CLAWSWEEPER_ALLOW_REPAIR: ${{ vars.CLAWSWEEPER_ALLOW_REPAIR || '0' }}
   CLAWSWEEPER_USAGE_TELEMETRY: "1"
   CLAWSWEEPER_USAGE_SERVICE_NAME: clawsweeper-runner
   # Set repo/org variable CLAWSWEEPER_USAGE_OTLP_ENDPOINT to broadcast usage events via OTLP.

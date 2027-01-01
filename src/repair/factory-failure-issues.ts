@@ -3,13 +3,13 @@
 // factory runs, and comments on the open issue for later failures.
 //
 // Scheduled poll, not workflow_run: it runs as one step inside the existing
-// 30-minute `repair self-heal failed clusters` job on GitHub-hosted
-// ubuntu-latest, so it adds no job per run and no self-hosted runner time.
+// 30-minute `repair self-heal failed clusters` job on the Mac mini pool,
+// so it adds no separate job per run.
 // workflow_run cannot see other repositories anyway, so lue-kube's Land Queue
 // is read with its own read-only App token. A source whose token is missing or
 // lacks access is reported and skipped, never treated as a failure.
 //
-// No auto-fix, no log excerpts. valkyriweb/clawsweeper is public, so run
+// No auto-fix, no log excerpts. Regardless of repository visibility, run
 // titles (which can name private repos, PRs or commits) are never copied into
 // the issue; workflow, job and step names pass through the shared
 // redactSecrets helper and are rendered as inline code.

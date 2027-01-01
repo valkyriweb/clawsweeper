@@ -26,7 +26,9 @@ function fixture() {
     title: "docs: refresh the quickstart",
     comments_count: 1,
     comments_truncated: 0,
-    comments: [{ author: "developer", body_excerpt: "The old setup page was moved." }],
+    comments: [
+      { author: "developer", author_association: "MEMBER", body_excerpt: "The setup page moved." },
+    ],
     pull_request: {
       head_sha: sourceHead,
       feedback_hydrated: true,
@@ -36,12 +38,14 @@ function fixture() {
           state: "CHANGES_REQUESTED",
           commit_id: sourceHead,
           author: "developer",
+          author_association: "COLLABORATOR",
           body_excerpt: brokenLink,
         },
         {
           state: "COMMENTED",
           commit_id: oldHead,
           author: "old-reviewer",
+          author_association: "OWNER",
           body_excerpt: "Stale summary from the previous revision.",
         },
         { state: "PENDING" },
@@ -54,7 +58,7 @@ function fixture() {
           commit_id: sourceHead,
           path: "docs/start.md",
           current_line: 4,
-          author: "docs-review[bot]",
+          author: "valkyriweb-clawsweeper[bot]",
           body_excerpt: "Replace the ```old.md``` link with setup.md.",
         },
         {
@@ -62,6 +66,7 @@ function fixture() {
           path: "docs/start.md",
           current_line: null,
           author: "old-reviewer",
+          author_association: "OWNER",
           body_excerpt: "Stale inline note from the previous revision.",
         },
       ],
@@ -138,6 +143,64 @@ test("broken-link feedback survives planning and appears in both credential-free
   );
 });
 
+test("the feedback block includes only maintainers and named automation", () => {
+  const snapshot = fixture();
+  const pull = snapshot.item.pull_request;
+  const excluded = [
+    { author: "guest", author_association: "CONTRIBUTOR" },
+    { author: "new-user", author_association: "NONE" },
+    { author: "other[bot]", author_association: "MEMBER" },
+    { author: "clawsweeper" },
+    { author_association: "OWNER" },
+    {},
+  ].map((identity) => ({
+    ...identity,
+    body_excerpt: "excluded note",
+    commit_id: sourceHead,
+    state: "CHANGES_REQUESTED",
+    path: "excluded.md",
+    current_line: 3,
+  }));
+  const comments = [
+    ...snapshot.item.comments,
+    ...excluded,
+    { author: "owner", author_association: "OWNER", body_excerpt: "Keep this" },
+    { author: "bermont-digital-clawsweeper[bot]", body_excerpt: "Check this too" },
+  ];
+  const item = {
+    ...snapshot.item,
+    comments,
+    comments_count: comments.length,
+    pull_request: {
+      ...pull,
+      reviews: [...pull.reviews, ...excluded],
+      review_comments: [...pull.review_comments, ...excluded],
+      review_comments_count: pull.review_comments.length + excluded.length,
+    },
+  };
+  const repairFeedback = selectRepairFeedback({
+    ...snapshot,
+    clusterPlan: { ...snapshot.clusterPlan, items: [item] },
+  });
+  assert.deepEqual(
+    repairFeedback.entries.map((entry) => entry.author),
+    [
+      "developer",
+      "owner",
+      "bermont-digital-clawsweeper[bot]",
+      "developer",
+      "valkyriweb-clawsweeper[bot]",
+    ],
+  );
+  const options = { fixArtifact: {}, repairFeedback, validationCommands: [], validationPlan: {} };
+  for (const prompt of [buildFixPrompt(options), buildRepairReviewPrompt(options)]) {
+    assert.match(prompt, /this feedback block only/);
+    assert.match(prompt, /Keep this/);
+    assert.match(prompt, /Check this too/);
+    assert.doesNotMatch(prompt, /excluded note|excluded\.md/);
+  }
+});
+
 test("missing, stale, cross-PR or incomplete evidence never becomes a clean empty snapshot", () => {
   for (const options of [
     { ...fixture(), clusterPlan: null },
@@ -176,6 +239,7 @@ test("an oversized feedback snapshot blocks rather than dropping entries", () =>
   const snapshot = fixture();
   snapshot.item.comments = Array.from({ length: 40 }, () => ({
     author: "developer",
+    author_association: "OWNER",
     body_excerpt: brokenLink,
   }));
   snapshot.item.comments_count = snapshot.item.comments.length;

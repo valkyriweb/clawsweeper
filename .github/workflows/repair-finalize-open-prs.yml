@@ -78,6 +78,7 @@ jobs:
       - name: Finalize open ClawSweeper Repair PRs
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
+          CLAWSWEEPER_DISPATCH_TOKEN: ${{ steps.app_token.outputs.token }}
           CLAWSWEEPER_ALLOW_EXECUTE: ${{ inputs.execute && vars.CLAWSWEEPER_ALLOW_EXECUTE == '1' && '1' || '0' }}
           CLAWSWEEPER_ALLOW_FIX_PR: ${{ inputs.execute && vars.CLAWSWEEPER_ALLOW_FIX_PR == '1' && '1' || '0' }}
           INPUTS_MAX_PRS: ${{ inputs.max_prs }}

@@ -473,6 +473,7 @@ jobs:
         if: ${{ steps.repair_requeue.outputs.count != '' && steps.repair_requeue.outputs.count != '0' }}
         env:
           GH_TOKEN: ${{ steps.engine-token.outputs.token }}
+          CLAWSWEEPER_DISPATCH_TOKEN: ${{ steps.engine-token.outputs.token }}
           CLAWSWEEPER_MUTATION_TOKEN_SOURCE: clawsweeper-app
           STEPS_REPAIR_REQUEUE_COUNT: ${{ steps.repair_requeue.outputs.count }}
           INPUTS_JOB: ${{ inputs.job }}

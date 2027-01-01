@@ -3,17 +3,16 @@ import { DEFAULT_ALLOWED_REPOSITORY_PERMISSIONS } from "./comment-router-core.js
 import { currentProjectRepo, readMaxLiveWorkers } from "./lib.js";
 import { assertRepo, commaSet, positiveInteger } from "./comment-router-utils.js";
 import { AUTOMATION_LIMITS } from "./limits.js";
-import { DEFAULT_HEAD_PREFIX, REPAIR_CLUSTER_WORKFLOW, SWEEP_WORKFLOW } from "./constants.js";
+import {
+  DEFAULT_ALLOWED_ASSOCIATIONS,
+  DEFAULT_HEAD_PREFIX,
+  DEFAULT_TRUSTED_BOTS,
+  REPAIR_CLUSTER_WORKFLOW,
+  SWEEP_WORKFLOW,
+} from "./constants.js";
 import { requireTargetRepo } from "../repository-profiles.js";
 import { managedModel } from "../model-registry.js";
-export { DEFAULT_HEAD_PREFIX, DEFAULT_TARGET_REPO } from "./constants.js";
-
-const DEFAULT_ALLOWED_ASSOCIATIONS = ["OWNER", "MEMBER", "COLLABORATOR"];
-export const DEFAULT_TRUSTED_BOTS = [
-  "clawsweeper[bot]",
-  "openclaw-clawsweeper[bot]",
-  "valkyriweb-clawsweeper[bot]",
-];
+export { DEFAULT_HEAD_PREFIX, DEFAULT_TARGET_REPO, DEFAULT_TRUSTED_BOTS } from "./constants.js";
 
 export type CommentRouterConfig = {
   targetRepo: string;
