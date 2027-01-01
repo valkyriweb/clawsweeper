@@ -196,7 +196,7 @@ const lifecycleEnabled = repositoryProfileFor(targetRepo).piReviewLifecycle === 
 if (lifecycleOnly && !lifecycleEnabled)
   throw new Error("Pi lifecycle reconciliation is not enabled for this target");
 const lifecycleRecoveryErrors: LooseRecord[] = [];
-let lifecycleDiscoveryChanged = false;
+let nextDiscoveryPage: number | undefined;
 const comments =
   lifecycleEventPath || lifecycleOnly
     ? []
@@ -273,11 +273,7 @@ if (!lifecycleEventPath && lifecycleEnabled) {
     ]);
     candidates.push(...lifecycleDiscoveryCandidates(pulls, repoEntries, targetRepo));
     const nextPage = pulls.length === LIFECYCLE_DISCOVERY_PAGE_SIZE ? page + 1 : 1;
-    lifecycleDiscoveryChanged = ledger.lifecycle_discovery_pages?.[targetRepo] !== nextPage;
-    ledger.lifecycle_discovery_pages = {
-      ...ledger.lifecycle_discovery_pages,
-      [targetRepo]: nextPage,
-    };
+    if (ledger.lifecycle_discovery_pages?.[targetRepo] !== nextPage) nextDiscoveryPage = nextPage;
   } catch (error) {
     lifecycleRecoveryErrors.push({
       error:
@@ -373,8 +369,35 @@ if (lifecycleOnly && !execute) {
 if (execute) {
   await measureAsync("execute_commands", async () => {
     assertMutationActorIsClawsweeperBot();
+    // A stop needs neither worker capacity nor a dispatch token. Checkpoint it
+    // before unrelated work can fail; the workflow publishes even on failure.
+    const stops = actionable.filter((command) => command.intent === "stop");
+    const pending = actionable.filter((command) => command.intent !== "stop");
+    for (const stop of stops) executeCommand(stop);
+    const stopped = stops.filter((stop) => stop.status === "executed");
+    const remaining = pending.filter((command) => {
+      // Classification saw the old labels. Never dispatch or merge from them.
+      const sameItem = stopped.filter(
+        (stop) => stop.repo === command.repo && stop.issue_number === command.issue_number,
+      );
+      if (!sameItem.length) return true;
+      const startsRepair = allowRepair && commandHasAction(command, "dispatch_repair");
+      const enablesLoop = command.intent === "autofix" || command.intent === "automerge";
+      if (!startsRepair && !enablesLoop && !commandHasAction(command, "merge")) return true;
+      // A later request must see fresh labels next tick. A tie favors stop.
+      const newer = sameItem.every(
+        (stop) => Date.parse(command.comment_updated_at) > Date.parse(stop.comment_updated_at),
+      );
+      command.status = newer ? "deferred" : "skipped";
+      command.reason = newer ? "Recheck after stop" : "Automation paused by a stop in this batch";
+      return false;
+    });
+    if (stopped.length && appendLedger(ledger, actionable)) {
+      writeLedger(ledgerPath(), ledger);
+      report.ledger_changed = true;
+    }
     for (const command of commands) acknowledgeSkippedMaintainerCommand(command);
-    const capacityRequests = workerCapacityRequests(actionable);
+    const capacityRequests = workerCapacityRequests(remaining);
     if (capacityRequests.length > 0) {
       const capacities = capacityRequests.map((request) =>
         waitForCapacity ? waitForLiveWorkerCapacity(request) : assertLiveWorkerCapacity(request),
@@ -382,10 +405,18 @@ if (execute) {
       report.live_worker_capacity_before_dispatch =
         capacities.length === 1 ? capacities[0] : capacities;
     }
-    for (const command of actionable) executeCommand(command);
+    for (const command of remaining) executeCommand(command);
   });
+  if (nextDiscoveryPage !== undefined) {
+    ledger.lifecycle_discovery_pages = {
+      ...ledger.lifecycle_discovery_pages,
+      [targetRepo]: nextDiscoveryPage,
+    };
+  }
   report.ledger_changed =
-    measure("append_ledger", () => appendLedger(ledger, commands)) || lifecycleDiscoveryChanged;
+    measure("append_ledger", () => appendLedger(ledger, commands)) ||
+    nextDiscoveryPage !== undefined ||
+    Boolean(report.ledger_changed);
   if (report.ledger_changed) {
     ledger.updated_at = new Date().toISOString();
     writeLedger(ledgerPath(), ledger);
@@ -1963,7 +1994,18 @@ function executeCommand(command: LooseRecord) {
       );
     }
 
-    const commentResult = postComment(command, renderResponse(command, dispatched));
+    let commentResult;
+    try {
+      commentResult = postComment(command, renderResponse(command, dispatched));
+    } catch (error) {
+      if (command.intent !== "stop" || !shouldApplyHumanReviewLabel) throw error;
+      console.warn(`Stop applied to ${command.repo}#${command.issue_number}; reply failed`);
+      command.status = "executed";
+      for (const action of command.actions) {
+        if (action.action === "comment") action.status = "failed";
+      }
+      return;
+    }
     command.actions = command.actions.map((action: JsonValue) =>
       action.action === "comment"
         ? {

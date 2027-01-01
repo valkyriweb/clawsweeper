@@ -290,7 +290,7 @@ jobs:
             --report-relative-path "pr-check" \
             --details-url "$RUN_URL" \
             --fail-closed \
-            --rerun-hint "Re-run: push a new commit, re-run this engine job, or run \`gh workflow run pr-review-check.yml -R valkyriweb/clawsweeper -f target_repo=$TARGET_REPO -f pr_number=$PR_NUMBER\`."
+            --rerun-hint "To retry, push a new commit to this PR. People with engine access can also re-run the linked job or start a review manually."
 
       - name: Mark review failed
         if: ${{ failure() && steps.pr.outputs.head_sha != '' }}
@@ -301,7 +301,7 @@ jobs:
           node clawsweeper/dist/commit-sweeper.js set-check \
             --target-repo "$TARGET_REPO" --commit-sha "$HEAD_SHA" --check-name "$CHECK_NAME" \
             --status completed --conclusion failure --title "Review errored" \
-            --summary "The review run failed before a verdict, so this check fails closed. Re-run: push a new commit, re-run this engine job, or run \`gh workflow run pr-review-check.yml -R valkyriweb/clawsweeper -f target_repo=$TARGET_REPO -f pr_number=$PR_NUMBER\`." \
+            --summary "The review run failed before a verdict, so this check fails closed. To retry, push a new commit to this PR. People with engine access can also re-run the linked job or start a review manually." \
             --details-url "$RUN_URL" --work-dir pr-check-work
 
       - name: Mark review superseded
