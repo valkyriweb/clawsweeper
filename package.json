@@ -100,7 +100,6 @@
   },
   "devDependencies": {
     "@oxlint/plugins": "1.62.0",
-    "@types/markdown-it": "^14.2.0",
     "@types/node": "^25.6.0",
     "@typescript/native-preview": "7.0.0-dev.20260503.1",
     "emulate": "0.12.3",
